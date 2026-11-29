@@ -38,6 +38,14 @@ m=m.replace('android:screenOrientation="fullUser"', 'android:screenOrientation="
 m=m.replace('    <uses-permission android:name="android.permission.INTERNET" />', '')
 manifest.write_text(m,encoding="utf-8")
 
+# API 37 is unavailable in this runner; use SDK 36.
+for module in ("app", "emulator"):
+    gf = root/module/"build.gradle.kts"
+    data = gf.read_text(encoding="utf-8")
+    data = data.replace("version = release(37)", "version = release(36)")
+    data = data.replace("targetSdk = 37", "targetSdk = 36")
+    gf.write_text(data, encoding="utf-8")
+
 gradle=root/"app/build.gradle.kts"
 g=gradle.read_text(encoding="utf-8")
 assert 'applicationId = "com.dfdx047.phoenixemu"' in g
@@ -60,10 +68,12 @@ anchor='''                    if (romUri != null) {
                         val uri = Uri.parse(romUri)'''
 replacement='''                    if (romUri == "asset://secret.sfc") {
                         // Built-in offline game, no SAF picker or network required.
-                        romBytes = context.assets.open("secret.sfc").use { it.readBytes() }
-                        romPath = File(context.cacheDir, "Secret-of-Evermore.sfc").absolutePath
+                        val bytes = context.assets.open("secret.sfc").use { it.readBytes() }
+                        romBytes = bytes
+                        val cachedRom = File(context.cacheDir, "Secret-of-Evermore.sfc")
+                        romPath = cachedRom.absolutePath
                         if (nucleo.precisaDeFullPath()) {
-                            File(romPath).writeBytes(romBytes)
+                            cachedRom.writeBytes(bytes)
                         }
                     } else if (romUri != null) {
                         val uri = Uri.parse(romUri)'''

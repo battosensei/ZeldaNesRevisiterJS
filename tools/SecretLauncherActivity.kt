@@ -138,7 +138,7 @@ class SecretLauncherActivity : Activity() {
     }
 
     private fun controllerStatus(): String {
-        val devices = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
+        val devices = InputDevice.getDeviceIds().asList().mapNotNull { id -> InputDevice.getDevice(id) }
             .filter { device ->
                 (device.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
                     (device.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -13,6 +14,7 @@ import android.view.InputDevice
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -60,6 +62,23 @@ class SecretLauncherActivity : Activity() {
                 if (strong) setTypeface(null, Typeface.BOLD)
             }
 
+        // Optional offline cover art injected at APK packaging time.
+        val coverArt = try {
+            assets.open("evermore-cover.jpg").use { BitmapFactory.decodeStream(it) }
+        } catch (_: Exception) {
+            null
+        }
+        if (coverArt != null) {
+            val coverView = ImageView(this).apply {
+                setImageBitmap(coverArt)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                contentDescription = "Jaquette Secret of Evermore"
+            }
+            outer.addView(coverView, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 124.dp()
+            ).apply { bottomMargin = 4.dp() })
+        }
         outer.addView(heading("SECRET OF EVERMORE", 25f, true))
         outer.addView(heading("Super Nintendo · Édition Android", 13f).apply {
             setTextColor(0xFFB8C5D4.toInt())

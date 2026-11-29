@@ -50,6 +50,14 @@ jobs:
             "ndk;28.2.13676358" \
             "cmake;3.22.1"
 
+      - name: Download cover art for offline launch screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p phoenix/app/src/main/assets
+          curl -fL --retry 2 --connect-timeout 15 --max-time 45             'https://shop.curiosityvideogames.com/cdn/shop/files/snes_secret_of_evermore_p_th9nga.jpg?v=1725367756'             -o phoenix/app/src/main/assets/evermore_cover.jpg           || curl -fL --retry 2 --connect-timeout 15 --max-time 45             'https://cdn2.steamgriddb.com/grid/949313494acdd2d32eb04b74add57ad3.png'             -o phoenix/app/src/main/assets/evermore_cover.jpg
+          test "$(stat -c%s phoenix/app/src/main/assets/evermore_cover.jpg)" -gt 10000
+
       - name: Patch dedicated SNES app
         run: python3 tools/patch-evermore-android.py phoenix
 

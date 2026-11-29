@@ -3,6 +3,7 @@ package com.dfdx047.phoenixemu
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -12,6 +13,7 @@ import android.view.InputDevice
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -62,6 +64,23 @@ class SecretLauncherActivity : Activity() {
         outer.addView(heading("Super Nintendo · Édition Android", 13f).apply {
             setTextColor(0xFFB8C5D4.toInt())
         })
+
+        // Authentic cover art is bundled in the APK; no runtime network needed.
+        runCatching {
+            assets.open("evermore_cover.jpg").use { input ->
+                BitmapFactory.decodeStream(input)
+            }
+        }.getOrNull()?.let { coverBitmap ->
+            val cover = ImageView(this).apply {
+                setImageBitmap(coverBitmap)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                contentDescription = "Jaquette de Secret of Evermore"
+            }
+            outer.addView(cover, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 220.dp()
+            ).apply { topMargin = 10.dp(); bottomMargin = 7.dp() })
+        }
 
         val status = heading("", 13f).apply { setPadding(0, 10.dp(), 0, 10.dp()) }
         outer.addView(status)

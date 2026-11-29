@@ -138,15 +138,20 @@ class SecretLauncherActivity : Activity() {
     }
 
     private fun controllerStatus(): String {
-        val devices = InputDevice.getDeviceIds().asList().mapNotNull { id -> InputDevice.getDevice(id) }
-            .filter { device ->
-                (device.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-                    (device.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        val controllerNames = mutableListOf<String>()
+        for (deviceId in InputDevice.getDeviceIds()) {
+            val device: InputDevice = InputDevice.getDevice(deviceId) ?: continue
+            val sourceMask: Int = device.sources
+            if ((sourceMask and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                (sourceMask and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+            ) {
+                controllerNames.add(device.name)
             }
-        return if (devices.isEmpty()) {
+        }
+        return if (controllerNames.isEmpty()) {
             "🎮 Aucune manette détectée — connecte-la dans les réglages Bluetooth d’Android."
         } else {
-            "🎮 Manette détectée : " + devices.joinToString { it.name }
+            "🎮 Manette détectée : " + controllerNames.joinToString()
         }
     }
 

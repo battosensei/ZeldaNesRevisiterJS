@@ -1,4 +1,4 @@
-name: Zelda JS smoke tests
+name: Zelda JS gameplay and dungeons tests
 
 on:
   push:
@@ -17,7 +17,7 @@ on:
 # Keep only the newest test for a branch. Push and PR updates should not
 # consume runners simultaneously while the game is being fixed.
 concurrency:
-  group: zelda-smoke-${{ github.ref_name }}
+  group: zelda-dungeons-v3-${{ github.ref_name }}
   cancel-in-progress: true
 
 permissions:

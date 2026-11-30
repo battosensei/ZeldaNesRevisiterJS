@@ -1,19 +1,68 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="fr">
 <head>
-	<meta charset="UTF-8">
-	<meta http-equiv="X-UA-Compatible" content="IE=edge">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>ZeldaJavaScriptRevisited</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101722">
+  <meta name="description" content="Zelda JavaScript revisité : aventure rétro jouable au clavier, à la manette et sur écran tactile.">
+  <title>Zelda JS — aventure rétro</title>
   <style>
-   *{padding: 0; margin:0;}
-   canvas{ background: #eee; display: block; margin: 0 auto;}
-   </style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100svh; color: #f7e8c7; background: radial-gradient(ellipse at top, #283647 0%, #141c28 55%, #0b1119 100%); }
+    .app { max-width: 930px; margin: 0 auto; padding: 12px clamp(12px, 3vw, 24px) 22px; text-align: center; }
+    h1 { font-size: clamp(19px, 3vw, 30px); letter-spacing: .08em; margin: 8px 0 2px; color: #f8d379; }
+    .subtitle { color: #abbccc; font-size: 12px; margin: 0 0 14px; }
+    .screen { display: flex; justify-content: center; align-items: center; }
+    canvas { display:block; width: min(100%, 720px, calc((100svh - 280px) * 1.0666667)); height: auto; aspect-ratio: 256 / 240; background: #080d13; border: 5px solid #bd8e48; border-radius: 7px; image-rendering: pixelated; image-rendering: crisp-edges; box-shadow: 0 13px 38px #0009; }
+    .controls { max-width: 720px; margin: 16px auto 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; user-select: none; -webkit-user-select: none; }
+    .dpad { display:grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 46px); justify-content: start; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: end; }
+    .system { display:flex; flex-direction: column; gap: 8px; }
+    button { touch-action: none; cursor: pointer; font: 700 14px system-ui, sans-serif; color: #fdf6e4; background: #354b64; border: 2px solid #7994b0; border-radius: 12px; box-shadow: 0 3px 0 #101b2a; -webkit-tap-highlight-color: transparent; }
+    button:active, button.is-active { background: #688eb9; transform: translateY(2px); box-shadow: 0 1px 0 #101b2a; }
+    button:focus-visible { outline: 3px solid #ffdd79; outline-offset: 3px; }
+    .dpad button { width: 50px; height: 44px; }
+    .up { grid-column: 2; grid-row: 1; } .left { grid-column: 1; grid-row: 2; }
+    .down { grid-column: 2; grid-row: 3; } .right { grid-column: 3; grid-row: 2; }
+    .action { width: 64px; height: 64px; border-radius: 50%; font-size: 21px; background: #784743; border-color: #d39481; }
+    .action.b { background: #445a85; border-color: #7ea2d4; }
+    .system button { min-width: 78px; padding: 8px 9px; font-size: 11px; }
+    .help { max-width: 720px; margin: 16px auto 0; color: #c5cbd2; font-size: 12px; line-height: 1.65; }
+    kbd { color: #f7df9c; font-family: inherit; font-weight: 700; }
+    #controller-status { font-size: 12px; min-height: 18px; color: #b9d8b5; margin: 8px 0 0; }
+    @media(max-width: 520px) { .app {padding-top: 7px;} .controls { gap: 6px; } .dpad {grid-template-columns:repeat(3, 39px); grid-template-rows: repeat(3, 40px);} .dpad button {width: 38px;height: 38px;} .action { width: 51px;height: 51px; } .actions {gap:5px;} .system button {min-width: 57px; padding: 8px 3px;} canvas {border-width: 3px; width: 100%;} }
+    @media (orientation: landscape) and (max-height: 510px) { .app { max-width: 1050px; } .subtitle {display:none;} .controls {position:fixed; inset:auto 8px 8px; max-width:none; margin:0; grid-template-columns: 1fr auto 1fr; pointer-events:none;} .controls button {pointer-events:auto; opacity:.83;} canvas { width: min(84vw, calc(100svh * 1.0666667 - 25px)); } .help, #controller-status {display:none;} h1 {font-size: 17px; margin: 0;} }
+    @media (hover: hover) and (pointer: fine) { .controls { opacity: .76; } .controls:hover {opacity:1;} }
+  </style>
 </head>
 <body>
-<canvas id= "myCanvas" width="256" height="240"></canvas>
-<script src="mapsFileEdited.js"></script>
-<script type="text/javascript" src="./main.js"></script>
+  <main class="app">
+    <h1>ZELDA JS</h1>
+    <p class="subtitle">Aventure rétro — version JavaScript</p>
+    <div class="screen"><canvas id="myCanvas" width="256" height="240" aria-label="Écran de jeu Zelda JS">Votre navigateur doit prendre en charge canvas.</canvas></div>
+    <nav class="controls" aria-label="Commandes tactiles">
+      <div class="dpad" aria-label="Déplacement">
+        <button type="button" class="up" data-key="ArrowUp" aria-label="Haut">▲</button>
+        <button type="button" class="left" data-key="ArrowLeft" aria-label="Gauche">◀</button>
+        <button type="button" class="right" data-key="ArrowRight" aria-label="Droite">▶</button>
+        <button type="button" class="down" data-key="ArrowDown" aria-label="Bas">▼</button>
+      </div>
+      <div class="system">
+        <button type="button" data-key="Enter">START / MENU</button>
+        <button type="button" data-key="F6">SAUVER</button>
+        <button type="button" data-key="KeyN">NOUVEAU</button>
+      </div>
+      <div class="actions">
+        <button type="button" class="action b" data-key="KeyB" aria-label="Objet secondaire">B</button>
+        <button type="button" class="action" data-key="Space" aria-label="Épée ou sélection">A</button>
+      </div>
+    </nav>
+    <p id="controller-status" aria-live="polite">Clavier et commandes tactiles disponibles.</p>
+    <p class="help">Déplacement : <kbd>flèches / ZQSD ou WASD</kbd> · Épée : <kbd>Espace / J</kbd> · Objet : <kbd>B / K</kbd> · Inventaire : <kbd>Entrée</kbd> · Sauvegarder : <kbd>F6</kbd> · Charger : <kbd>F9</kbd> · Nouvelle partie : <kbd>N sur l'écran titre</kbd> · Manette USB / Bluetooth reconnue automatiquement.</p>
+  </main>
+  <script src="./mapsFileEdited.js"></script>
+  <script src="./main.js"></script>
+  <script src="./controls.js"></script>
 </body>
 </html>
-

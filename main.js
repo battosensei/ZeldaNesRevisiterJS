@@ -83,7 +83,9 @@ addMapGameObjects(gameMap, gameObjects);
 // dungeon with Ganon unlocks after collecting them.
 const questScreens = DungeonSystem.dungeons.slice(0, 8).map(d =>
     [d.entranceMap, d.entryRow, d.entryCol]);
-const saveKey = "zelda-js-save-v1";
+const normalSaveKey = "zelda-js-save-v1";
+const lylinkSaveKey = "zelda-js-lylink-save-v1";
+let saveKey = normalSaveKey;
 const originalWorldObjects = maps.map(bundle => JSON.parse(JSON.stringify(bundle.gameobjects)));
 let gameOver = false;
 let gameWon = false;
@@ -201,6 +203,38 @@ function restartGame() {
     if (playback && playback.catch) playback.catch(() => {});
 }
 
+// A separate starter save: all available equipment and maximum hearts, with
+// every dungeon, boss and Triforce fragment still untouched.
+function startLylink() {
+    saveKey = lylinkSaveKey;
+    if (loadGame()) {
+        hasGameStarted = true;
+        showHint("Profil LYLINK charge - aventure a faire !");
+        const playback = backgroundMusic.play();
+        if (playback && playback.catch) playback.catch(() => {});
+        return;
+    }
+    restartGame(); // Resets dungeon state and overworld quests.
+    hasSword = true;
+    swordEquipped = 1;
+    linkHearts = 14;
+    currentLinkHearts = 14;
+    rupeeAmount = 999;
+    bombNum = 9;
+    keyNum = 9;
+    currentEquippedItem = 3;
+    inventoryItems = Array.from({length:13}, (_, index) => {
+        const item = new GameObject();
+        item.pickUpItemNum = index;
+        return item;
+    });
+    fragmentCount = 0;
+    gameWon = false;
+    DungeonSystem.reset();
+    showHint("LYLINK : equipement complet, 0 Triforce et 0 donjon !");
+    saveGame();
+}
+
 let returnToGame = false;
 let needInventoryScreen = false;
 let inventoryOffset = 0;
@@ -242,7 +276,11 @@ function keyDownHandler(e) {
         return;
     }
     if (!hasGameStarted) {
-        if (key === "KeyN") restartGame();
+        if (key === "KeyN") {
+            saveKey = normalSaveKey;
+            restartGame();
+        }
+        if (key === "KeyL") startLylink();
         return;
     }
     if (key === "F6") { saveGame(); return; }
@@ -2008,7 +2046,7 @@ function drawGameStart() {
     ctx.fillText("ZELDA JS", 128, 101);
     ctx.font = "11px monospace";
     ctx.fillText("Entree / START : jouer", 128, 128);
-    ctx.fillText("N : nouvelle partie", 128, 148);
+    ctx.fillText("N : normale   L : LYLINK equipe", 128, 148);
     ctx.fillText("F6 sauver   F9 charger", 128, 168);
     ctx.fillText("9 donjons - 8 fragments - Ganon", 128, 187);
     ctx.textAlign = "left";

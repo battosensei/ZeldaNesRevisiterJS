@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.EditText
 import com.dfdx047.phoenixemu.data.BotaoVirtual
 import com.dfdx047.phoenixemu.data.ConfigDeAtalhos
 import com.dfdx047.phoenixemu.data.ModoVisibilidadeOverlay
@@ -114,19 +115,70 @@ class SecretLauncherActivity : Activity() {
                 })
             })
         }
-        slider("Taille des touches", "touch_size", 105, 75, 145)
-        slider("Opacité des touches", "touch_opacity", 70, 30, 100)
+        slider("Taille des touches", "touch_size", 125, 90, 165)
+        slider("Opacité des touches", "touch_opacity", 100, 70, 100)
 
         val autoHide = Switch(this).apply {
             text = "Masquer les touches avec une manette Bluetooth / USB"
             textSize = 13f
             setTextColor(Color.WHITE)
-            isChecked = preferences.getBoolean("hide_on_gamepad", true)
+            isChecked = preferences.getBoolean("hide_on_gamepad", false)
             setOnCheckedChangeListener { _, on ->
                 preferences.edit().putBoolean("hide_on_gamepad", on).apply()
             }
         }
         settingsPanel.addView(autoHide)
+
+        val hdStyle = Switch(this).apply {
+            text = "Image nette améliorée (filtre haute définition)"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            isChecked = preferences.getBoolean("hd_style", true)
+            setOnCheckedChangeListener { _, on ->
+                preferences.edit().putBoolean("hd_style", on).apply()
+            }
+        }
+        settingsPanel.addView(hdStyle)
+
+        settingsPanel.addView(heading("Codes de triche (facultatifs)", 16f, true))
+        val healthCheat = Switch(this).apply {
+            text = "PV du héros — code Action Replay (à tester sur ROM européenne)"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            isChecked = preferences.getBoolean("cheat_health", false)
+            setOnCheckedChangeListener { _, on ->
+                preferences.edit().putBoolean("cheat_health", on).apply()
+            }
+        }
+        settingsPanel.addView(healthCheat)
+
+        val freeInnCheat = Switch(this).apply {
+            text = "Auberges gratuites — Game Genie (compatibilité PAL non garantie)"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            isChecked = preferences.getBoolean("cheat_inns", false)
+            setOnCheckedChangeListener { _, on ->
+                preferences.edit().putBoolean("cheat_inns", on).apply()
+            }
+        }
+        settingsPanel.addView(freeInnCheat)
+
+        val customCheat = EditText(this).apply {
+            hint = "Code personnel (Game Genie / Action Replay)"
+            setHintTextColor(0xFFB0BCCB.toInt())
+            setTextColor(Color.WHITE)
+            setSingleLine(true)
+            setText(preferences.getString("cheat_custom", "") ?: "")
+            setOnFocusChangeListener { _, focused ->
+                if (!focused) preferences.edit().putString("cheat_custom", text.toString()).apply()
+            }
+        }
+        settingsPanel.addView(customCheat)
+
+        settingsPanel.addView(heading(
+            "Les codes sont désactivés par défaut. Fais une sauvegarde avant de les activer.",
+            11f
+        ))
 
         outer.addView(heading(
             "Commandes SNES : croix • A/B/X/Y • L/R • Start/Select.\n" +
@@ -142,7 +194,10 @@ class SecretLauncherActivity : Activity() {
                 setColor(0xFF2E8B67.toInt())
                 cornerRadius = 18.dp().toFloat()
             }
-            setOnClickListener { launchGame() }
+            setOnClickListener {
+                preferences.edit().putString("cheat_custom", customCheat.text.toString()).apply()
+                launchGame()
+            }
         }
         outer.addView(play, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 56.dp()
@@ -175,9 +230,9 @@ class SecretLauncherActivity : Activity() {
     }
 
     private fun launchGame() {
-        val op = preferences.getInt("touch_opacity", 70).coerceIn(30, 100) / 100f
-        val scale = preferences.getInt("touch_size", 105).coerceIn(75, 145) / 100f
-        val hideGamepad = preferences.getBoolean("hide_on_gamepad", true)
+        val op = preferences.getInt("touch_opacity", 100).coerceIn(70, 100) / 100f
+        val scale = preferences.getInt("touch_size", 125).coerceIn(90, 165) / 100f
+        val hideGamepad = preferences.getBoolean("hide_on_gamepad", false)
         val overlay = OverlayConfigNova(
             visivelModo = if (hideGamepad) ModoVisibilidadeOverlay.AUTO_ESCONDER_COM_CONTROLE
                 else ModoVisibilidadeOverlay.SEMPRE,
@@ -187,9 +242,19 @@ class SecretLauncherActivity : Activity() {
             zonaMortaDpad = 0.18f,
             dpadDiagonal = true,
             dpadDeslizar = true,
+            skinId = "moderno",
+            mostrarRotulos = true,
             controles = OverlayConfigNova.layoutSnes()
         )
+        val cheats = mutableListOf<String>()
+        if (preferences.getBoolean("cheat_health", false)) cheats.add("7E4EB3E7")
+        if (preferences.getBoolean("cheat_inns", false)) cheats.add("8E2F-178F")
+        val custom = preferences.getString("cheat_custom", "")?.trim().orEmpty()
+        if (custom.matches(Regex("[A-Za-z0-9-]{8,16}"))) cheats.add(custom)
         startActivity(Intent(this, EmulatorActivity::class.java).apply {
+            putExtra("evermore.cheats", cheats.toTypedArray())
+            putExtra("evermore.video_hd", preferences.getBoolean("hd_style", true))
+
             putExtra(EmulatorActivity.EXTRA_NUCLEO, "libsnes9x.so")
             putExtra(EmulatorActivity.EXTRA_ROM, "asset://secret.sfc")
             putExtra(EmulatorActivity.EXTRA_NOME_SAVE, "secret_of_evermore")

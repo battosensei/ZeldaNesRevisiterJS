@@ -120,7 +120,7 @@ let map2 = [
 [ 55, 55, 55, 18, 55, 55, 55, 55, 55, 55, 55, 37, 37, 37, 37, 37],
 [ 55, 55, 55, 18, 55, 55, 55, 55, 55, 55, 55, 55, 55, 55, 55, 55]];
 let map2Objects = [];
-bundle = new MapBundle(map2, map1Objects);
+bundle = new MapBundle(map2, map2Objects);
 maps.push(bundle);
 
 let map3 = [
@@ -140,7 +140,7 @@ let map3 = [
 [ 37, 37, 37, 55, 55, 55, 55, 55, 55, 55, 18, 55, 55, 55, 55, 55],
 [ 55, 55, 55, 55, 55, 55, 55, 55, 55, 55, 18, 55, 55, 55, 55, 55]];
 let map3Objects = [];
-bundle = new MapBundle(map3, map1Objects);
+bundle = new MapBundle(map3, map3Objects);
 maps.push(bundle);
 
 let map4 = [

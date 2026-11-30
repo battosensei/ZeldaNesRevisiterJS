@@ -227,7 +227,17 @@ function keyDownHandler(e) {
     } else if (key === "ArrowDown" || key === "KeyS") {
         downPressed = true; lastButtonPressed = "down";
     }
-    if (key === "KeyB" || key === "KeyK") BPressed = true;
+    if (key === "KeyB" || key === "KeyK") {
+        if (!needInventoryScreen && currentEquippedItem === 3 && !e.repeat) {
+            const flameObject = new GameObject();
+            flameObject.x = linkX;
+            flameObject.y = linkY;
+            flameObject.flame = true;
+            flameObject.direction = lastButtonPressed;
+            gameObjects.push(flameObject);
+            playSound("./sounds/LOZ_Candle.wav");
+        }
+    }
     if ((key === "Space" || key === "KeyJ") && !e.repeat &&
         canAttackAgain && (hasSword || needInventoryScreen)) {
         isAttacking = true;
@@ -1447,24 +1457,24 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 								return;
 							}
 							playSound("./sounds/LOZ_Link_Hurt.wav");
-							if(objects[i].rockProjectile)
-							{
-								objects.splice(i,1);
-							}
-							currentLinkHearts -= .5;
+							const hitByRock = objects[i].rockProjectile;
+                            if (hitByRock) objects.splice(i,1);
+                            currentLinkHearts -= .5;
 							linkIsInvincible = true;
 							invincibleTime = 30;
 							if(currentLinkHearts <= 0)
 							{
 								gameOver = true;
-								backgroundMusic.pause();
-							}
-						}
-						if(objects[i].isRupee)
+                                backgroundMusic.pause();
+                            }
+                            if (hitByRock) { i--; continue; }
+                        }
+                        if(objects[i].isRupee)
 						{
-							rupeeAmount += 1;
-							objects.splice(i,1);
-							playSound("./sounds/LOZ_Get_Rupee.wav");
+							rupeeAmount = Math.min(999, rupeeAmount + (objects[i].rupeeValue || 1));
+                            objects.splice(i,1);
+                            i--;
+                            playSound("./sounds/LOZ_Get_Rupee.wav");
 						}
 					}
 			}
@@ -1824,7 +1834,7 @@ function drawHUD(offset)
 		ctx.drawImage(hud, 528 + (8*firstNum) + (1*firstNum), 117, 8, 8, 
 				96 + 16, 16 + offset, 8, 8);
 		let secondNum = Math.floor(rupeeAmount/10);
-		let thirdNum = Math.floor(rupeeAmount/ 100) * 100;
+		let thirdNum = Math.floor(rupeeAmount / 100) % 10;
 		secondNum = ((rupeeAmount - thirdNum) - firstNum) / 10;
 		ctx.drawImage(hud, 528 + (8*secondNum) + (1*secondNum), 117, 8, 8, 
 				96 + 8, 16 + offset, 8, 8);

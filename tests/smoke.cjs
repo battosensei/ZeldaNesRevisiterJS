@@ -13,7 +13,7 @@ function boot() {
   const callbacks = [];
   const storage = new Map();
   const drawing = { drawImage(){}, fillRect(){}, fillText(){}, clearRect(){},
-    beginPath(){}, arc(){}, stroke(){}, fill(){}, save(){}, restore(){},
+    beginPath(){}, arc(){}, closePath(){}, stroke(){}, fill(){}, save(){}, restore(){}, moveTo(){}, lineTo(){},
     translate(){}, scale(){}, moveTo(){}, lineTo(){} };
   class MockAudio {
     constructor(source) { this.src = source || ""; this.loop = false; this.currentTime = 0; }
@@ -136,4 +136,49 @@ test("automatic overworld exits do not wrap between map rows", () => {
     if (obj.shiftsLeftRight) return Math.floor(i / 16) === Math.floor(obj.newMap / 16) && Math.abs(obj.newMap-i) === 1;
     return Math.abs(obj.newMap-i) === 16;
   }))`),true);
+});
+
+
+test("eight Triforce fragments are obtainable and end the mini-adventure", () => {
+  const game = boot();
+  const locations = game.run("questScreens.map(([id,row,col]) => ({id,row,col}))");
+  assert.equal(locations.length, 8);
+  assert.equal(new Set(locations.map(location => location.id)).size, 8);
+  game.run("hasGameStarted=true;hasSword=true");
+  for (const location of locations) {
+    game.run(`currentMap=${location.id};gameMap=maps[currentMap].map;gameObjects=maps[currentMap].gameobjects;
+      const fragment = gameObjects.find(o=>o.isTriforceFragment);
+      if (!fragment) throw new Error('Fragment missing');
+      gameObjectCollision(fragment.x,fragment.y,gameObjects,true,false,false,false,false)`);
+  }
+  assert.equal(game.run("fragmentCount"), 8);
+  assert.equal(game.run("gameWon"), true);
+  game.frame();
+});
+
+test("gamepad standard mapping dispatches press and release events", () => {
+  const source = fs.readFileSync(path.join(root, "controls.js"), "utf8");
+  const frames = [];
+  const events = [];
+  const pad = {id:"Test pad", connected:true, axes:[-0.7,0],
+    buttons:Array.from({length:16}, (_, i) => ({pressed:i===0}))};
+  const mockDoc = {
+    querySelectorAll(){return [];},
+    getElementById(){return {textContent:""};}
+  };
+  vm.runInNewContext(source, {
+    document:mockDoc, navigator:{getGamepads(){return [pad]}},
+    window:{addEventListener(){}},
+    requestAnimationFrame(cb){frames.push(cb);},
+    keyDownHandler(e){events.push("down:"+e.code);},
+    keyUpHandler(e){events.push("up:"+e.code);}
+  }, {timeout:2500});
+  frames.shift()();
+  assert.ok(events.includes("down:Space"));
+  assert.ok(events.includes("down:ArrowLeft"));
+  pad.buttons[0].pressed = false;
+  pad.axes[0] = 0;
+  frames.shift()();
+  assert.ok(events.includes("up:Space"));
+  assert.ok(events.includes("up:ArrowLeft"));
 });

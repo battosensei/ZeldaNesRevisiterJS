@@ -24,13 +24,32 @@ Le jeu fonctionne aussi sur écran tactile et avec une manette reconnue par le n
 
 La progression est conservée **dans le stockage local du navigateur**. Aucun compte n'est requis. Effacer les données du site efface les sauvegardes.
 
-## Mini-aventure complète : les 8 fragments
+## Donjons et profils de sauvegarde
 
-- Démarrer sur la carte 119, trouver la grotte de l'épée.
-- Explorer l'overworld et récupérer les **8 fragments de Triforce** (sur les cartes 119, 103, 118, 120, 102, 104, 117 et 121).
-- Les fragments se récupèrent une fois l'épée obtenue.
-- L'écran de victoire apparaît une fois les huit fragments réunis.
-- Possibilité de reprendre une partie sauvegardée, mourir et recommencer.
+La version de travail ajoute **neuf donjons explorables** à la carte existante.
+Chaque donjon a six salles avec des combats, une clé, une porte verrouillée,
+un interrupteur, un trésor et un boss. Les huit premiers donnent chacun
+un fragment de Triforce après la victoire contre le boss ; le neuvième,
+avec Ganon, s'ouvre seulement après avoir obtenu les huit fragments.
+Les donjons actuels sont une **adaptation compacte originale** :
+ils ne reproduisent pas encore toutes les salles et connexions des plans
+du jeu NES. Référence de conception :
+https://www.palaiszelda.com/legendofzelda/plans.php
+
+Deux profils sont séparés :
+
+- **Normal** : début classique, exploration et équipement à acquérir.
+- **LYLINK** : le personnage possède dès le départ 14 coeurs, l'épée,
+  les 13 emplacements d'équipement remplis, des clés, des bombes et des rubis.
+  **Aucun donjon terminé, aucun boss vaincu et zéro fragment de Triforce.**
+  Sur l'écran titre, appuyer sur **L** ou sur le bouton **PROFIL LYLINK**.
+  Le profil garde sa propre sauvegarde dans le navigateur.
+
+Un joystick virtuel à huit directions remplace la croix tactile.
+Le clavier et les manettes USB/Bluetooth sont conservés.
+Seules les fonctions d'équipement effectivement programmées dans le
+prototype sont actives : les emplacements préremplis ne garantissent pas
+que tous les objets du jeu NES aient déjà leur mécanique complète.
 
 ## Tests de régression
 
@@ -40,8 +59,12 @@ Les tests valident notamment la syntaxe JavaScript, les dimensions des 130 carte
 
 ## État du projet / limites
 
-Cette version boucle une **aventure courte** et stabilise le moteur JS, mais **ce n'est pas une recréation intégrale de The Legend of Zelda NES**. Les donjons NES complets, leurs boss, les objets additionnels, les secrets et la progression longue du jeu d'origine restent à réaliser. Les animations, collisions fines, sauvegardes et l'affichage sur appareils réels nécessitent une validation manuelle complémentaire.
+Les neuf parcours de donjons existent et leurs mécanismes sont couverts
+par des tests automatisés. **Le projet reste une adaptation en cours** :
+les plans du Palais de Zelda serviront à agrandir et différencier
+les salles, énigmes et boss. La fidélité à chacun des neuf donjons
+NES, la jouabilité sur navigateur mobile réel et l'équilibrage
+nécessitent encore des validations.
 
-Les fichiers d'origine et le chantier Android Secret of Evermore sont distincts. Les modifications Zelda JS restent dans leur branche dédiée jusqu'à validation de la pull request.
-
-**Remarque :** ce dépôt est un projet de fans et n'est pas affilié à Nintendo.
+Ce dépôt reste réservé à Zelda JS : aucun jeu SNES ni Secret of Evermore
+ne fait partie de la branche de travail.

@@ -36,7 +36,7 @@ function boot() {
     console,
     Math,
     setTimeout(callback) { callbacks.push(callback); },
-    requestAnimationFrame(){},
+    requestAnimationFrame(callback) { callback(); },
     localStorage: { setItem(key,v) {storage.set(key,v);},
       getItem(key) {return storage.get(key) ?? null;},
       removeItem(key) {storage.delete(key);} }

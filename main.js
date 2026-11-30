@@ -78,19 +78,43 @@ gameMap = maps[119].map;
 let currentMap = 119;
 let lastMap = 119;
 addMapGameObjects(gameMap, gameObjects);
+
+// A compact, finishable overworld quest while full NES-style dungeons remain
+// outside this JavaScript prototype. All eight fragments sit on reachable tiles.
+const questScreens = [
+    [119,9,8], [103,9,8], [118,9,9], [120,9,8],
+    [102,9,8], [104,9,8], [117,8,8], [121,10,8]
+];
+for (let n = 0; n < questScreens.length; n++) {
+    const [mapId, row, col] = questScreens[n];
+    if (maps[mapId].map[row][col] !== 2) {
+        throw new Error("Quest fragment placed on impassable tile: " + mapId);
+    }
+    const fragment = new GameObject();
+    fragment.x = col * 16 + 4;
+    fragment.y = row * 16;
+    fragment.width = 8;
+    fragment.height = 13;
+    fragment.isTriforceFragment = true;
+    fragment.fragmentId = n;
+    maps[mapId].gameobjects.push(fragment);
+}
 const saveKey = "zelda-js-save-v1";
 const originalWorldObjects = maps.map(bundle => JSON.parse(JSON.stringify(bundle.gameobjects)));
 let gameOver = false;
+let gameWon = false;
+let fragmentCount = 0;
 let saveNotice = 0;
 
 function saveGame() {
-    if (!hasGameStarted || gameOver) return false;
+    if (!hasGameStarted || gameOver || gameWon) return false;
     try {
         localStorage.setItem(saveKey, JSON.stringify({
             version: 1, currentMap, lastMap, linkX, linkY, linkHearts,
             currentLinkHearts, rupeeAmount, hasSword, swordEquipped,
             inventoryItems, bombNum, keyNum, currentEquippedItem,
-            lastButtonPressed, gameobjects: maps.map(bundle => bundle.gameobjects)
+            lastButtonPressed, fragmentCount,
+            gameobjects: maps.map(bundle => bundle.gameobjects)
         }));
         saveNotice = 120;
         return true;
@@ -124,6 +148,7 @@ function loadGame() {
         currentLinkHearts = Math.max(0.5, Math.min(linkHearts, Number(data.currentLinkHearts) || 14));
         rupeeAmount = Math.max(0, Math.min(999, Number(data.rupeeAmount) || 0));
         hasSword = Boolean(data.hasSword);
+        fragmentCount = Math.max(0, Math.min(8, Number(data.fragmentCount) || 0));
         swordEquipped = hasSword ? 1 : 0;
         inventoryItems = Array.isArray(data.inventoryItems)
             ? data.inventoryItems.slice(0, 13) : Array(13).fill(null);
@@ -137,6 +162,7 @@ function loadGame() {
         gameObjects = maps[currentMap].gameobjects;
         addMapGameObjects(gameMap, gameObjects);
         gameOver = false;
+        gameWon = false;
         return true;
     } catch (error) {
         console.warn("Could not restore save", error);
@@ -155,6 +181,7 @@ function restartGame() {
     linkX = 116; linkY = 135;
     linkHearts = 14; currentLinkHearts = 14;
     rupeeAmount = 0; hasSword = false; swordEquipped = 0;
+    fragmentCount = 0; gameWon = false;
     inventoryItems = Array(13).fill(null);
     bombNum = 2; keyNum = 5; currentEquippedItem = -1;
     leftPressed = rightPressed = upPressed = downPressed = BPressed = false;
@@ -191,7 +218,7 @@ function keyDownHandler(e) {
          "KeyW","KeyA","KeyS","KeyD","KeyB","KeyJ","KeyK","Escape"].includes(key)) {
         if (e.preventDefault) e.preventDefault();
     }
-    if (gameOver) {
+    if (gameOver || gameWon) {
         if (key === "Enter" && !e.repeat) restartGame();
         return;
     }
@@ -741,7 +768,18 @@ function drawGameObjects()
 				gameObjects[i].x + 12, gameObjects[i].y + 6, 8, 8);
 			
 		}
-		if (gameObjects[i].isPickUpItem) {
+		if (gameObjects[i].isTriforceFragment) {
+            const fragment = gameObjects[i];
+            const pulse = 0.5 + 0.5 * Math.sin(animationCounter / 10);
+            ctx.fillStyle = pulse > 0.5 ? "#ffe27b" : "#e6ae3a";
+            ctx.beginPath();
+            ctx.moveTo(fragment.x + 4, fragment.y);
+            ctx.lineTo(fragment.x + 10, fragment.y + 12);
+            ctx.lineTo(fragment.x - 2, fragment.y + 12);
+            ctx.closePath();
+            ctx.fill();
+        }
+        if (gameObjects[i].isPickUpItem) {
             // Rendering must never award or remove items. Collision performs pickup.
             const item = gameObjects[i];
             const id = item.pickUpItemNum;
@@ -1390,8 +1428,21 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 							break;
 							
 						}
-						if(objects[i].isPickUpItem)
-						{
+						if (objects[i].isTriforceFragment && hasSword) {
+                            objects.splice(i, 1);
+                            fragmentCount = Math.min(8, fragmentCount + 1);
+                            playSound("./sounds/LOZ_Get_Item.wav");
+                            if (fragmentCount === 8) {
+                                gameWon = true;
+                                backgroundMusic.pause();
+                            } else {
+                                saveGame();
+                            }
+                            i--;
+                            continue;
+                        }
+                        if(objects[i].isPickUpItem)
+                        {
 							
 							///There are a number of pick up items. The first 8 are selctable within
 							/// the inventory screen. The following 6 sit on top of the selectable inventory
@@ -1898,6 +1949,9 @@ function drawHUD(offset)
 	let mapRow = Math.floor(linkLoc/16);
 	ctx.fillStyle = "green";
 	ctx.fillRect(16 + (mapCol * 4), 8 + (mapRow * 6), 4, 6);
+    ctx.fillStyle = "#f8d374";
+    ctx.font = "8px monospace";
+    ctx.fillText("TRI " + fragmentCount + "/8", 200, 12 + offset);
 }
 
 function drawGameStart() {
@@ -1909,6 +1963,19 @@ function drawGameStart() {
     ctx.fillText("Entree / START : jouer", 128, 128);
     ctx.fillText("N : nouvelle partie", 128, 148);
     ctx.fillText("F6 sauvegarder  F9 charger", 128, 168);
+    ctx.textAlign = "left";
+}
+
+function drawGameWin() {
+    ctx.fillStyle = "#0e2519";
+    ctx.fillRect(0, 56, 256, 184);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffe588";
+    ctx.font = "bold 15px monospace";
+    ctx.fillText("TRIFORCE REUNIE !", 128, 110);
+    ctx.font = "12px monospace";
+    ctx.fillText("Aventure terminee", 128, 139);
+    ctx.fillText("Entree : rejouer", 128, 163);
     ctx.textAlign = "left";
 }
 
@@ -2114,6 +2181,10 @@ function draw () {
    ctx.fillStyle = "rgb(0,0,0)";
    ctx.fillRect(0,0,256,240);
    ///all code goes here
+    if (gameWon) {
+        drawGameWin();
+        return;
+    }
     if (gameOver) {
         drawGameOver();
         return;

@@ -1,0 +1,43 @@
+name: Zelda JS gameplay and dungeons tests
+
+on:
+  push:
+    branches:
+      - fix/zelda-js-playability-20261130
+    paths:
+      - 'main.js'
+      - 'mapsFileEdited.js'
+      - 'dungeons.js'
+      - 'index.html'
+      - 'controls.js'
+      - 'tests/**'
+      - '.github/workflows/zelda-js-smoke.yml'
+  workflow_dispatch:
+
+# Keep only the newest test for a branch. Push and PR updates should not
+# consume runners simultaneously while the game is being fixed.
+concurrency:
+  group: zelda-dungeons-v3-${{ github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: JavaScript syntax
+        run: |
+          node --check main.js
+          node --check mapsFileEdited.js
+          node --check dungeons.js
+          node --check controls.js
+          node --check tests/smoke.cjs
+      - name: Engine and gameplay regression tests
+        run: node --test tests/smoke.cjs

@@ -1,9 +1,9 @@
-name: Build Secret of Evermore Android SNES
+name: Build Secret of Evermore Android V2 HQ Controls and Cheats
 
 on:
   push:
     branches:
-      - chat/secret-of-evermore-snes-android-20261129
+      - chat/evermore-hd-controls-cheats-20261130
     paths:
       - '.github/workflows/build-evermore-native.yml'
       - 'tools/patch-evermore-android.py'
@@ -82,7 +82,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: secret-of-evermore-native-tooling
+          name: secret-of-evermore-v2-native-tooling
           path: dist/
           if-no-files-found: error
           retention-days: 2

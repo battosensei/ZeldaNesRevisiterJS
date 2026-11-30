@@ -7,6 +7,7 @@ on:
     paths:
       - 'main.js'
       - 'mapsFileEdited.js'
+      - 'dungeons.js'
       - 'index.html'
       - 'controls.js'
       - 'tests/**'
@@ -43,6 +44,7 @@ jobs:
         run: |
           node --check main.js
           node --check mapsFileEdited.js
+          node --check dungeons.js
           node --check controls.js
           node --check tests/smoke.cjs
       - name: Engine and gameplay regression tests

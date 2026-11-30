@@ -50,7 +50,7 @@ gradle=root/"app/build.gradle.kts"
 g=gradle.read_text(encoding="utf-8")
 assert 'applicationId = "com.dfdx047.phoenixemu"' in g
 g=g.replace('applicationId = "com.dfdx047.phoenixemu"',
-            'applicationId = "com.battosensei.secretofevermore"')
+            'applicationId = "com.battosensei.secretofevermorev2"')
 # The tested build is a debug configuration, but it is signed again after the
 # original ROM has been inserted locally.
 g=g.replace('applicationIdSuffix = ".debug"', '// dedicated release ID: no .debug suffix')

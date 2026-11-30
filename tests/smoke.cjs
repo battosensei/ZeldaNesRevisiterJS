@@ -213,6 +213,53 @@ test("dungeon state survives saving and loading", () => {
  assert.equal(g.run("gameObjects.some(o=>o.isDungeonKey)"),false);
 });
 
+
+test("LYLINK save contains all gear but no adventure or Triforce progress", () => {
+ const g=boot();
+ g.run("startLylink()");
+ const starter=g.run("({name:saveKey,hearts:currentLinkHearts,max:linkHearts,sword:hasSword,items:inventoryItems.filter(Boolean).length,rupees:rupeeAmount,keys:keyNum,bombs:bombNum,triforce:fragmentCount,defeated:DungeonSystem.dungeons.filter(d=>DungeonSystem.state(d.id).bossDefeated).length})");
+ assert.equal(starter.name,"zelda-js-lylink-save-v1");
+ assert.equal(starter.hearts,14);
+ assert.equal(starter.max,14);
+ assert.equal(starter.sword,true);
+ assert.equal(starter.items,13);
+ assert.equal(starter.rupees,999);
+ assert.equal(starter.keys,9);
+ assert.equal(starter.bombs,9);
+ assert.equal(starter.triforce,0);
+ assert.equal(starter.defeated,0);
+ assert.equal(g.storage.has("zelda-js-save-v1"),false);
+ assert.equal(g.storage.has("zelda-js-lylink-save-v1"),true);
+ g.run("fragmentCount=2;saveGame();startLylink()");
+ assert.equal(g.run("fragmentCount"),2);
+});
+
+test("virtual joystick supports precise diagonal motion and releases", () => {
+  const source=fs.readFileSync(path.join(root,"controls.js"),"utf8");
+  const listeners={};
+  const sent=[];
+  const js={
+    style:{setProperty(){}}, setPointerCapture(){},classList:{add(){},remove(){}},
+    addEventListener(name,fn){listeners[name]=fn;},
+    getBoundingClientRect(){return {left:0,top:0,width:148,height:148};}
+  };
+  vm.runInNewContext(source,{
+    document:{querySelectorAll(){return [];},querySelector(){return js;},getElementById(){return null;}},
+    navigator:{getGamepads(){return [];}},
+    window:{addEventListener(){}},
+    requestAnimationFrame(){},
+    keyDownHandler(e){sent.push("down:"+e.code);},
+    keyUpHandler(e){sent.push("up:"+e.code);}
+  });
+  listeners.pointerdown({pointerId:1,clientX:128,clientY:25,preventDefault(){}});
+  assert.ok(sent.includes("down:ArrowRight"));
+  assert.ok(sent.includes("down:ArrowUp"));
+  listeners.pointermove({pointerId:1,clientX:74,clientY:74,preventDefault(){}});
+  assert.ok(sent.includes("up:ArrowRight"));
+  assert.ok(sent.includes("up:ArrowUp"));
+  listeners.pointerup({pointerId:1});
+});
+
 test("gamepad standard mapping dispatches press and release events", () => {
   const source = fs.readFileSync(path.join(root, "controls.js"), "utf8");
   const frames = [];

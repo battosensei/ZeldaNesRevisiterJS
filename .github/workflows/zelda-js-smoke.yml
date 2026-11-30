@@ -1,0 +1,43 @@
+name: Zelda JS smoke tests
+
+on:
+  push:
+    branches:
+      - fix/zelda-js-playability-20261130
+    paths:
+      - 'main.js'
+      - 'mapsFileEdited.js'
+      - 'index.html'
+      - 'controls.js'
+      - 'tests/**'
+      - '.github/workflows/zelda-js-smoke.yml'
+  pull_request:
+    paths:
+      - 'main.js'
+      - 'mapsFileEdited.js'
+      - 'index.html'
+      - 'controls.js'
+      - 'tests/**'
+      - '.github/workflows/zelda-js-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: JavaScript syntax
+        run: |
+          node --check main.js
+          node --check mapsFileEdited.js
+          node --check controls.js
+          node --check tests/smoke.cjs
+      - name: Engine and gameplay regression tests
+        run: node --test tests/smoke.cjs

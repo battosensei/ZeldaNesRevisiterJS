@@ -79,26 +79,10 @@ let currentMap = 119;
 let lastMap = 119;
 addMapGameObjects(gameMap, gameObjects);
 
-// A compact, finishable overworld quest while full NES-style dungeons remain
-// outside this JavaScript prototype. All eight fragments sit on reachable tiles.
-const questScreens = [
-    [119,9,8], [103,9,8], [118,9,9], [120,9,8],
-    [102,9,8], [104,9,8], [117,8,8], [121,10,8]
-];
-for (let n = 0; n < questScreens.length; n++) {
-    const [mapId, row, col] = questScreens[n];
-    if (maps[mapId].map[row][col] !== 2) {
-        throw new Error("Quest fragment placed on impassable tile: " + mapId);
-    }
-    const fragment = new GameObject();
-    fragment.x = col * 16 + 4;
-    fragment.y = row * 16;
-    fragment.width = 8;
-    fragment.height = 13;
-    fragment.isTriforceFragment = true;
-    fragment.fragmentId = n;
-    maps[mapId].gameobjects.push(fragment);
-}
+// All Triforce rewards now come from the eight dungeon bosses. A ninth
+// dungeon with Ganon unlocks after collecting them.
+const questScreens = DungeonSystem.dungeons.slice(0, 8).map(d =>
+    [d.entranceMap, d.entryRow, d.entryCol]);
 const saveKey = "zelda-js-save-v1";
 const originalWorldObjects = maps.map(bundle => JSON.parse(JSON.stringify(bundle.gameobjects)));
 let gameOver = false;
@@ -117,10 +101,11 @@ function saveGame() {
     if (!hasGameStarted || gameOver || gameWon) return false;
     try {
         localStorage.setItem(saveKey, JSON.stringify({
-            version: 1, currentMap, lastMap, linkX, linkY, linkHearts,
+            version: 2, currentMap, lastMap, linkX, linkY, linkHearts,
             currentLinkHearts, rupeeAmount, hasSword, swordEquipped,
             inventoryItems, bombNum, keyNum, currentEquippedItem,
             lastButtonPressed, fragmentCount,
+            dungeonStates: DungeonSystem.snapshot(),
             gameobjects: maps.map(bundle => bundle.gameobjects)
         }));
         saveNotice = 120;
@@ -136,16 +121,23 @@ function loadGame() {
         const raw = localStorage.getItem(saveKey);
         if (!raw) return false;
         const data = JSON.parse(raw);
-        if (data.version !== 1 || !Number.isInteger(data.currentMap) ||
+        if (![1, 2].includes(data.version) || !Number.isInteger(data.currentMap) ||
             !maps[data.currentMap] || !Array.isArray(data.gameobjects) ||
-            data.gameobjects.length !== maps.length) return false;
-        for (let i = 0; i < maps.length; i++) {
+            (data.gameobjects.length !== maps.length &&
+             !(data.version === 1 && data.gameobjects.length === DungeonSystem.initialMapCount)))
+            return false;
+        for (let i = 0; i < data.gameobjects.length; i++) {
             if (!Array.isArray(data.gameobjects[i])) return false;
         }
         maps.forEach((bundle, i) => {
-            bundle.gameobjects = data.gameobjects[i].map(object =>
-                Object.assign(new GameObject(), object));
+            bundle.gameobjects = (data.gameobjects[i] || originalWorldObjects[i])
+                .map(object => Object.assign(new GameObject(), object))
+                .filter(obj => i >= DungeonSystem.initialMapCount ||
+                    !obj.isTriforceFragment);
         });
+        // Old overworld-fragment saves keep items/health, but the dungeon
+        // campaign starts fresh instead of granting unearned boss fragments.
+        DungeonSystem.restore(data.version === 2 ? data.dungeonStates : null);
         currentMap = data.currentMap;
         lastMap = Number.isInteger(data.lastMap) && maps[data.lastMap]
             ? data.lastMap : currentMap;
@@ -155,7 +147,8 @@ function loadGame() {
         currentLinkHearts = Math.max(0.5, Math.min(linkHearts, Number(data.currentLinkHearts) || 14));
         rupeeAmount = Math.max(0, Math.min(999, Number(data.rupeeAmount) || 0));
         hasSword = Boolean(data.hasSword);
-        fragmentCount = Math.max(0, Math.min(8, Number(data.fragmentCount) || 0));
+        fragmentCount = data.version === 2 ?
+            Math.max(0, Math.min(8, Number(data.fragmentCount) || 0)) : 0;
         swordEquipped = hasSword ? 1 : 0;
         inventoryItems = Array.isArray(data.inventoryItems)
             ? data.inventoryItems.slice(0, 13) : Array(13).fill(null);
@@ -182,6 +175,7 @@ function restartGame() {
         bundle.gameobjects = originalWorldObjects[i].map(object =>
             Object.assign(new GameObject(), object));
     });
+    DungeonSystem.reset();
     currentMap = lastMap = 119;
     gameMap = maps[currentMap].map;
     gameObjects = maps[currentMap].gameobjects;
@@ -1331,7 +1325,7 @@ function getNewCoordinates(currentRow, currentCol, index) {
     const possible = [];
     for (let r = 4; r < gameMap.length; r++) {
         for (let c = 0; c < gameMap[r].length; c++) {
-            if (gameMap[r][c] === 2) possible.push(new Pos(r, c));
+            if (gameMap[r][c] === 2 || gameMap[r][c] === 28) possible.push(new Pos(r, c));
         }
     }
     if (!possible.length) {
@@ -1371,7 +1365,7 @@ class Node {
 ///https://medium.com/@nicholas.w.swift/easy-a-star-pathfinding-7e6689c7f7b2
 function aStar(start, end, maze) {
     // Four-direction BFS: shortest walkable route, no duplicate open-set loops.
-    const valid = (r, c) => maze[r] && maze[r][c] === 2;
+    const valid = (r, c) => maze[r] && (maze[r][c] === 2 || maze[r][c] === 28);
     if (!valid(start.r, start.c) || !valid(end.r, end.c)) return [];
     const visited = new Set([start.r + ":" + start.c]);
     const queue = [{position: new Pos(start.r, start.c), parent: null}];
@@ -1411,6 +1405,16 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 				   y + 16 >= objects[i].y ) {
 						if(objects[i].isPortal)
 						{
+                            const permission = DungeonSystem.tryPortal(
+                                objects[i], objects, keyNum, fragmentCount, hasSword);
+                            if (!permission.ok) {
+                                showHint(permission.message);
+                                continue;
+                            }
+                            if (permission.spentKey) {
+                                keyNum = Math.max(0, keyNum - 1);
+                                playSound("./sounds/LOZ_Door_Unlock.wav");
+                            }
 							if (!maps[objects[i].newMap]) continue;
                             gameMap = maps[objects[i].newMap].map;
                             gameObjects = maps[objects[i].newMap].gameobjects;
@@ -1431,27 +1435,50 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 								linkX = objects[i].newLinkX;
 								linkY = objects[i].newLinkY;
 							}
-							saveGame();
+							if (objects[i].dungeonId !== undefined) {
+                                const room = DungeonSystem.roomInfo(currentMap);
+                                showHint(room ? "Donjon " + (room.dungeonId + 1) +
+                                    " : salle " + (room.room + 1) + "/6" :
+                                    "Retour a la surface.");
+                            }
+                            saveGame();
 							////console.log("Switching portals");
 							break;
 							
 						}
 						if (objects[i].isTriforceFragment && hasSword) {
                             objects.splice(i, 1);
+                            DungeonSystem.fragmentClaimed(currentMap);
                             fragmentCount = Math.min(8, fragmentCount + 1);
-                            showHint("Fragment " + fragmentCount + " / 8");
+                            showHint(fragmentCount === 8 ?
+                                "8 fragments ! Rejoins la Montagne de la Mort." :
+                                "Fragment " + fragmentCount + " / 8");
                             playSound("./sounds/LOZ_Get_Item.wav");
-                            if (fragmentCount === 8) {
-                                gameWon = true;
-                                backgroundMusic.pause();
-                            } else {
-                                saveGame();
-                            }
+                            saveGame();
                             i--;
                             continue;
                         }
                         if (objects[i].isTriforceFragment && !hasSword) {
                             showHint("Trouve l'epee pour recuperer ce fragment !");
+                        }
+                        if (objects[i].isDungeonKey || objects[i].isDungeonSwitch ||
+                            objects[i].isDungeonTreasure || objects[i].isDungeonRelic) {
+                            const object = objects[i];
+                            const reward = DungeonSystem.pickup(object, objects);
+                            if (reward) {
+                                showHint(reward.message);
+                                if (reward.key) keyNum += reward.key;
+                                if (reward.rupees) rupeeAmount = Math.min(999, rupeeAmount + reward.rupees);
+                                if (reward.bombs) bombNum = Math.min(9, bombNum + reward.bombs);
+                                if (reward.heal) currentLinkHearts = Math.min(linkHearts, currentLinkHearts + reward.heal);
+                                playSound("./sounds/LOZ_Get_Item.wav");
+                                if (reward.final && fragmentCount === 8) {
+                                    gameWon = true;
+                                    backgroundMusic.pause();
+                                } else saveGame();
+                                if (!object.isDungeonSwitch) i--;
+                            }
+                            continue;
                         }
                         if(objects[i].isPickUpItem)
                         {
@@ -1557,7 +1584,8 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 						if(objects[i].isEnemy)
 								{
 									//
-									objects[i].health -= 1;
+									if(objects[i].isDungeonBoss && objects[i].needsBounce) continue;
+                                    objects[i].health -= 1;
 									objects[i].needsBounce = true;
 									getBounceLoc(objects[i], false,
 											direction);
@@ -1597,7 +1625,8 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 						if(objects[i].isEnemy)
 								{
 									//
-									objects[i].health -= 1;
+									if(objects[i].isDungeonBoss && objects[i].needsBounce) continue;
+                                    objects[i].health -= 1;
 									objects[i].needsBounce = true;
 									getBounceLoc(objects[i], false,
 											direction);
@@ -1623,7 +1652,8 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 						if(objects[i].isEnemy)
 								{
 									//
-									objects[i].health -= 1;
+									if(objects[i].isDungeonBoss && objects[i].needsBounce) continue;
+                                    objects[i].health -= 1;
 									objects[i].needsBounce = true;
 									getBounceLoc(objects[i], false,
 											direction);
@@ -1649,7 +1679,8 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 						if(objects[i].isEnemy)
 								{
 									//
-									objects[i].health -= 1;
+									if(objects[i].isDungeonBoss && objects[i].needsBounce) continue;
+                                    objects[i].health -= 1;
 									objects[i].needsBounce = true;
 									getBounceLoc(objects[i], false,
 											direction);
@@ -1675,7 +1706,8 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 						if(objects[i].isEnemy)
 								{
 									//
-									objects[i].health -= 1;
+									if(objects[i].isDungeonBoss && objects[i].needsBounce) continue;
+                                    objects[i].health -= 1;
 									objects[i].needsBounce = true;
 									getBounceLoc(objects[i], false,
 											direction);
@@ -1978,7 +2010,7 @@ function drawGameStart() {
     ctx.fillText("Entree / START : jouer", 128, 128);
     ctx.fillText("N : nouvelle partie", 128, 148);
     ctx.fillText("F6 sauver   F9 charger", 128, 168);
-    ctx.fillText("8 fragments de Triforce a trouver", 128, 187);
+    ctx.fillText("9 donjons - 8 fragments - Ganon", 128, 187);
     ctx.textAlign = "left";
 }
 
@@ -1988,9 +2020,9 @@ function drawGameWin() {
     ctx.textAlign = "center";
     ctx.fillStyle = "#ffe588";
     ctx.font = "bold 15px monospace";
-    ctx.fillText("TRIFORCE REUNIE !", 128, 110);
+    ctx.fillText("GANON VAINCU !", 128, 110);
     ctx.font = "12px monospace";
-    ctx.fillText("Aventure terminee", 128, 139);
+    ctx.fillText("Les neuf donjons sont vaincus", 128, 139);
     ctx.fillText("Entree : rejouer", 128, 163);
     ctx.textAlign = "left";
 }
@@ -2237,8 +2269,15 @@ function draw () {
 				linkIsInvincible = false;
 			}
 			drawMap(gameMap);
+            DungeonSystem.draw(ctx, currentMap, gameObjects, animationCounter);
 			drawLink();
 			drawGameObjects();
+            const bossClear = DungeonSystem.update(currentMap, gameObjects);
+            if (bossClear) {
+                showHint(bossClear.message);
+                playSound("./sounds/LOZ_Boss_Scream1.wav");
+                saveGame();
+            }
 			drawHUD(inventoryOffset);
 			gameObjectCollision(linkX, linkY, gameObjects, true, false, false, false, false);
             if (hintFrames > 0) {

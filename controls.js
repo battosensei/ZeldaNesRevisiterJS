@@ -28,6 +28,63 @@
     button.addEventListener("contextmenu", event => event.preventDefault());
   });
 
+  // 8-direction tactile joystick; use SNES-style digital directions, not
+  // fake analog movement. Pointer capture makes diagonal drags reliable.
+  const joystick = typeof document.querySelector === "function" ?
+    document.querySelector("#touch-joystick") : null;
+  let joystickPointer = null;
+  let joystickPressed = new Set();
+  const directions = ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"];
+  function joystickRelease() {
+    for (const code of joystickPressed) input(code, false);
+    joystickPressed.clear();
+    joystickPointer = null;
+    if (joystick) {
+      joystick.style.setProperty("--stick-x", "0px");
+      joystick.style.setProperty("--stick-y", "0px");
+    }
+  }
+  function joystickUpdate(event) {
+    if (!joystick || joystickPointer !== event.pointerId) return;
+    const box = joystick.getBoundingClientRect();
+    const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+    const radius = Math.max(1, Math.min(box.width, box.height) / 2 - 8);
+    const dx = (event.clientX - cx) / radius, dy = (event.clientY - cy) / radius;
+    const magnitude = Math.hypot(dx, dy);
+    const scale = Math.min(1, magnitude) / (magnitude || 1);
+    const thumbTravel = Math.min(box.width, box.height) * 0.31;
+    joystick.style.setProperty("--stick-x", (dx * scale * thumbTravel).toFixed(1) + "px");
+    joystick.style.setProperty("--stick-y", (dy * scale * thumbTravel).toFixed(1) + "px");
+    const next = new Set();
+    if (magnitude > 0.22) {
+      const nx = dx / magnitude, ny = dy / magnitude;
+      // A 45-degree diagonal presses two SNES directions.
+      if (nx < -0.38) next.add("ArrowLeft");
+      if (nx > 0.38) next.add("ArrowRight");
+      if (ny < -0.38) next.add("ArrowUp");
+      if (ny > 0.38) next.add("ArrowDown");
+    }
+    for (const code of joystickPressed) if (!next.has(code)) input(code, false);
+    for (const code of next) if (!joystickPressed.has(code)) input(code, true);
+    joystickPressed = next;
+  }
+  if (joystick) {
+    joystick.addEventListener("pointerdown", event => {
+      if (joystickPointer !== null) return;
+      event.preventDefault();
+      joystickPointer = event.pointerId;
+      if (joystick.setPointerCapture) joystick.setPointerCapture(event.pointerId);
+      joystickUpdate(event);
+    });
+    joystick.addEventListener("pointermove", joystickUpdate);
+    for (const name of ["pointerup","pointercancel","lostpointercapture"]) {
+      joystick.addEventListener(name, event => {
+        if (event.pointerId === joystickPointer) joystickRelease();
+      });
+    }
+    joystick.addEventListener("contextmenu", event => event.preventDefault());
+  }
+
   // Standard browser Gamepad API: SNES-like A (attack), B (item), Start (menu),
   // d-pad or left analog stick (movement). Edge-triggered buttons, held axes.
   const previous = new Map();
@@ -64,6 +121,7 @@
   }
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(gamepadFrame);
   window.addEventListener("blur", () => {
+    joystickRelease();
     for (const {button, code} of activePointers.values()) {
       button.classList.remove("is-active");
       input(code, false);

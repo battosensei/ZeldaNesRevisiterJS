@@ -105,6 +105,13 @@ let gameOver = false;
 let gameWon = false;
 let fragmentCount = 0;
 let saveNotice = 0;
+let hintMessage = "";
+let hintFrames = 0;
+
+function showHint(message) {
+    hintMessage = message;
+    hintFrames = 90;
+}
 
 function saveGame() {
     if (!hasGameStarted || gameOver || gameWon) return false;
@@ -182,6 +189,7 @@ function restartGame() {
     linkHearts = 14; currentLinkHearts = 14;
     rupeeAmount = 0; hasSword = false; swordEquipped = 0;
     fragmentCount = 0; gameWon = false;
+    hintFrames = 0; hintMessage = "";
     inventoryItems = Array(13).fill(null);
     bombNum = 2; keyNum = 5; currentEquippedItem = -1;
     leftPressed = rightPressed = upPressed = downPressed = BPressed = false;
@@ -1431,6 +1439,7 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 						if (objects[i].isTriforceFragment && hasSword) {
                             objects.splice(i, 1);
                             fragmentCount = Math.min(8, fragmentCount + 1);
+                            showHint("Fragment " + fragmentCount + " / 8");
                             playSound("./sounds/LOZ_Get_Item.wav");
                             if (fragmentCount === 8) {
                                 gameWon = true;
@@ -1440,6 +1449,9 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
                             }
                             i--;
                             continue;
+                        }
+                        if (objects[i].isTriforceFragment && !hasSword) {
+                            showHint("Trouve l'epee pour recuperer ce fragment !");
                         }
                         if(objects[i].isPickUpItem)
                         {
@@ -1467,6 +1479,9 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 							const item = objects[i];
                             const itemId = item.pickUpItemNum;
                             const price = item.isSaleItem ? Number(item.cost) || 0 : 0;
+                            if (item.isSaleItem && rupeeAmount < price) {
+                                showHint("Pas assez de rubis !");
+                            }
                             if (!item.isSaleItem || rupeeAmount >= price) {
                                 rupeeAmount = Math.max(0, rupeeAmount - price);
                                 if (itemId === 14) {
@@ -1962,7 +1977,8 @@ function drawGameStart() {
     ctx.font = "11px monospace";
     ctx.fillText("Entree / START : jouer", 128, 128);
     ctx.fillText("N : nouvelle partie", 128, 148);
-    ctx.fillText("F6 sauvegarder  F9 charger", 128, 168);
+    ctx.fillText("F6 sauver   F9 charger", 128, 168);
+    ctx.fillText("8 fragments de Triforce a trouver", 128, 187);
     ctx.textAlign = "left";
 }
 
@@ -2152,13 +2168,12 @@ function drawInventoryScreen(offset)
 							204, 48 + offset - 200, 8, 16);
 	}
 	if(isAttacking)
-	{
-		if(cursorX == 202 && cursorY == -152)
-		{
-			currentEquippedItem = 3;
-			isAttacking = false;
-		}
-	}
+    {
+        if(cursorX == 202 && cursorY == -152 && inventoryItems[3] !== null)
+            currentEquippedItem = 3;
+        isAttacking = false;
+        canAttackAgain = true;
+    }
 	
 	switch(currentEquippedItem)
 	{
@@ -2226,6 +2241,14 @@ function draw () {
 			drawGameObjects();
 			drawHUD(inventoryOffset);
 			gameObjectCollision(linkX, linkY, gameObjects, true, false, false, false, false);
+            if (hintFrames > 0) {
+                hintFrames--;
+                ctx.fillStyle = "#132431";
+                ctx.fillRect(9, 68, 238, 17);
+                ctx.fillStyle = "#ffe588";
+                ctx.font = "9px monospace";
+                ctx.fillText(hintMessage, 13, 80);
+            }
             if (saveNotice > 0) {
                 saveNotice--;
                 ctx.fillStyle = "#ffffff";

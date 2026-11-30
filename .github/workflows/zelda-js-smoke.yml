@@ -12,20 +12,12 @@ on:
       - 'controls.js'
       - 'tests/**'
       - '.github/workflows/zelda-js-smoke.yml'
-  pull_request:
-    paths:
-      - 'main.js'
-      - 'mapsFileEdited.js'
-      - 'index.html'
-      - 'controls.js'
-      - 'tests/**'
-      - '.github/workflows/zelda-js-smoke.yml'
   workflow_dispatch:
 
 # Keep only the newest test for a branch. Push and PR updates should not
 # consume runners simultaneously while the game is being fixed.
 concurrency:
-  group: zelda-smoke-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: zelda-smoke-${{ github.ref_name }}
   cancel-in-progress: true
 
 permissions:

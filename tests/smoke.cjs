@@ -147,7 +147,7 @@ test("eight Triforce fragments are obtainable and end the mini-adventure", () =>
   game.run("hasGameStarted=true;hasSword=true");
   for (const location of locations) {
     game.run(`currentMap=${location.id};gameMap=maps[currentMap].map;gameObjects=maps[currentMap].gameobjects;
-      const fragment = gameObjects.find(o=>o.isTriforceFragment);
+      var fragment = gameObjects.find(o=>o.isTriforceFragment);
       if (!fragment) throw new Error('Fragment missing');
       gameObjectCollision(fragment.x,fragment.y,gameObjects,true,false,false,false,false)`);
   }

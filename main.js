@@ -2,7 +2,7 @@ let canvas = document.getElementById("myCanvas");
 let ctx = canvas.getContext("2d");
 document.addEventListener("keydown",keyDownHandler, false);
 document.addEventListener("keyup",keyUpHandler,false);
-document.body.style.zoom = "288%";
+ctx.imageSmoothingEnabled = false;
 ///potential ugly fix for firefox users....
 //let nativeResWidth = 256;
 //let nativeResHeight = 240;
@@ -31,7 +31,7 @@ chars2.src = "chars2.png";
 let hud = new Image();
 hud.src = "pausescreen.png";
 let backgroundMusic = new Audio();
-backgroundMusic.src = "./sounds/overworld_edit.mp3";
+backgroundMusic.src = "./sounds/Overworld_edit.mp3";
 backgroundMusic.loop = true;
 let fps = 60;
 let animationCounter = 0;
@@ -78,89 +78,175 @@ gameMap = maps[119].map;
 let currentMap = 119;
 let lastMap = 119;
 addMapGameObjects(gameMap, gameObjects);
+const saveKey = "zelda-js-save-v1";
+const originalWorldObjects = maps.map(bundle => JSON.parse(JSON.stringify(bundle.gameobjects)));
+let gameOver = false;
+let saveNotice = 0;
+
+function saveGame() {
+    if (!hasGameStarted || gameOver) return false;
+    try {
+        localStorage.setItem(saveKey, JSON.stringify({
+            version: 1, currentMap, lastMap, linkX, linkY, linkHearts,
+            currentLinkHearts, rupeeAmount, hasSword, swordEquipped,
+            inventoryItems, bombNum, keyNum, currentEquippedItem,
+            lastButtonPressed, gameobjects: maps.map(bundle => bundle.gameobjects)
+        }));
+        saveNotice = 120;
+        return true;
+    } catch (error) {
+        console.warn("Save unavailable", error);
+        return false;
+    }
+}
+
+function loadGame() {
+    try {
+        const raw = localStorage.getItem(saveKey);
+        if (!raw) return false;
+        const data = JSON.parse(raw);
+        if (data.version !== 1 || !Number.isInteger(data.currentMap) ||
+            !maps[data.currentMap] || !Array.isArray(data.gameobjects) ||
+            data.gameobjects.length !== maps.length) return false;
+        for (let i = 0; i < maps.length; i++) {
+            if (!Array.isArray(data.gameobjects[i])) return false;
+        }
+        maps.forEach((bundle, i) => {
+            bundle.gameobjects = data.gameobjects[i].map(object =>
+                Object.assign(new GameObject(), object));
+        });
+        currentMap = data.currentMap;
+        lastMap = Number.isInteger(data.lastMap) && maps[data.lastMap]
+            ? data.lastMap : currentMap;
+        linkX = Math.max(-16, Math.min(256, Number(data.linkX) || 116));
+        linkY = Math.max(48, Math.min(240, Number(data.linkY) || 135));
+        linkHearts = Math.max(1, Math.min(14, Number(data.linkHearts) || 14));
+        currentLinkHearts = Math.max(0.5, Math.min(linkHearts, Number(data.currentLinkHearts) || 14));
+        rupeeAmount = Math.max(0, Math.min(999, Number(data.rupeeAmount) || 0));
+        hasSword = Boolean(data.hasSword);
+        swordEquipped = hasSword ? 1 : 0;
+        inventoryItems = Array.isArray(data.inventoryItems)
+            ? data.inventoryItems.slice(0, 13) : Array(13).fill(null);
+        bombNum = Math.max(0, Number(data.bombNum) || 0);
+        keyNum = Math.max(0, Number(data.keyNum) || 0);
+        currentEquippedItem = Number.isInteger(data.currentEquippedItem)
+            ? data.currentEquippedItem : -1;
+        lastButtonPressed = ["up","down","left","right"].includes(data.lastButtonPressed)
+            ? data.lastButtonPressed : "up";
+        gameMap = maps[currentMap].map;
+        gameObjects = maps[currentMap].gameobjects;
+        addMapGameObjects(gameMap, gameObjects);
+        gameOver = false;
+        return true;
+    } catch (error) {
+        console.warn("Could not restore save", error);
+        return false;
+    }
+}
+
+function restartGame() {
+    maps.forEach((bundle, i) => {
+        bundle.gameobjects = originalWorldObjects[i].map(object =>
+            Object.assign(new GameObject(), object));
+    });
+    currentMap = lastMap = 119;
+    gameMap = maps[currentMap].map;
+    gameObjects = maps[currentMap].gameobjects;
+    linkX = 116; linkY = 135;
+    linkHearts = 14; currentLinkHearts = 14;
+    rupeeAmount = 0; hasSword = false; swordEquipped = 0;
+    inventoryItems = Array(13).fill(null);
+    bombNum = 2; keyNum = 5; currentEquippedItem = -1;
+    leftPressed = rightPressed = upPressed = downPressed = BPressed = false;
+    isAttacking = false; canAttackAgain = true;
+    linkIsInvincible = false; linkNeedsToBounce = false;
+    playPickUpItemAnimation = false; invincibleTime = 0;
+    needInventoryScreen = false; returnToGame = false; inventoryOffset = 0;
+    currentAnimation = 0; animationCounter = 0;
+    lastButtonPressed = "up";
+    hasGameStarted = true; gameOver = false;
+    addMapGameObjects(gameMap, gameObjects);
+    try { localStorage.removeItem(saveKey); } catch (_) {}
+    backgroundMusic.currentTime = 0;
+    const playback = backgroundMusic.play();
+    if (playback && playback.catch) playback.catch(() => {});
+}
+
 let returnToGame = false;
 let needInventoryScreen = false;
 let inventoryOffset = 0;
 
-function playSound(source)
-{
-	let sound = new Audio();
-	sound.src = source;
-	sound.play();
+function playSound(source) {
+    const sound = new Audio(source);
+    const playback = sound.play();
+    if (playback && playback.catch) playback.catch(() => {});
 }
 
-function keyDownHandler(e){
-	if(e.keyCode == 66)
-    {
-	   BPressed = true;
-	}
-    if(e.keyCode == 37)
-    {
-	   leftPressed = true;
-	   lastButtonPressed = "left";
-	}
-	else if(e.keyCode == 39)
-	{
-	   rightPressed = true;
-	   lastButtonPressed = "right";
-	}
-	else if(e.keyCode == 38)
-	{
-	   upPressed = true;
-	   lastButtonPressed = "up";
-	}
-	else if(e.keyCode == 40)
-	{
-	   downPressed = true;
-	   lastButtonPressed = "down";
-	}
-	
-	if(e.keyCode == 32 && canAttackAgain){
-            isAttacking = true;
-			currentAnimation = 0;
-			canAttackAgain = false;
-			playSound("./sounds/LOZ_sword_slash.wav")
+function keyDownHandler(e) {
+    const key = e.code || ({
+        13:"Enter", 32:"Space", 37:"ArrowLeft", 38:"ArrowUp",
+        39:"ArrowRight", 40:"ArrowDown", 66:"KeyB"
+    }[e.keyCode]);
+    if (["Enter","Space","ArrowLeft","ArrowRight","ArrowUp","ArrowDown",
+         "KeyW","KeyA","KeyS","KeyD","KeyB","KeyJ","KeyK","Escape"].includes(key)) {
+        if (e.preventDefault) e.preventDefault();
+    }
+    if (gameOver) {
+        if (key === "Enter" && !e.repeat) restartGame();
+        return;
+    }
+    if (key === "Enter" && !e.repeat) {
+        if (!hasGameStarted) {
+            hasGameStarted = true;
+            loadGame();
+            const playback = backgroundMusic.play();
+            if (playback && playback.catch) playback.catch(() => {});
+        } else {
+            if (!needInventoryScreen) {
+                needInventoryScreen = true;
+                returnToGame = false;
+            } else {
+                returnToGame = !returnToGame;
+                canAttackAgain = true;
+            }
         }
-	if(e.keyCode == 13 && !hasGameStarted)
-	{
-		hasGameStarted = true;
-		backgroundMusic.play();
-	}
-	if(e.keyCode == 13 && hasGameStarted)
-	{
-		if(!needInventoryScreen)
-		{
-			needInventoryScreen = true;
-		}
-		else
-		{
-			canAttackAgain = true;
-		}
-		returnToGame = !returnToGame;
-	}
+        return;
+    }
+    if (!hasGameStarted) {
+        if (key === "KeyN") restartGame();
+        return;
+    }
+    if (key === "F6") { saveGame(); return; }
+    if (key === "F9") { loadGame(); return; }
+    if (key === "ArrowLeft" || key === "KeyA") {
+        leftPressed = true; lastButtonPressed = "left";
+    } else if (key === "ArrowRight" || key === "KeyD") {
+        rightPressed = true; lastButtonPressed = "right";
+    } else if (key === "ArrowUp" || key === "KeyW") {
+        upPressed = true; lastButtonPressed = "up";
+    } else if (key === "ArrowDown" || key === "KeyS") {
+        downPressed = true; lastButtonPressed = "down";
+    }
+    if (key === "KeyB" || key === "KeyK") BPressed = true;
+    if ((key === "Space" || key === "KeyJ") && !e.repeat &&
+        canAttackAgain && (hasSword || needInventoryScreen)) {
+        isAttacking = true;
+        currentAnimation = 0;
+        animationCounter = 0;
+        canAttackAgain = false;
+        if (!needInventoryScreen) playSound("./sounds/LOZ_Sword_Slash.wav");
+    }
 }
 
-function keyUpHandler(e){
-    if(e.keyCode == 37)
-	{
-	   leftPressed = false;
-	}
-	else if(e.keyCode == 39)
-	{
-	   rightPressed = false;
-	}
-	else if(e.keyCode == 38)
-	{
-	   upPressed = false;
-	}
-	else if(e.keyCode == 40)
-	{
-	   downPressed = false;
-	}
-	
-	if(e.keyCode == 32){
-            //isAttacking = false;
-        }
+function keyUpHandler(e) {
+    const key = e.code || ({
+        37:"ArrowLeft", 38:"ArrowUp",39:"ArrowRight",40:"ArrowDown",66:"KeyB"
+    }[e.keyCode]);
+    if (key === "ArrowLeft" || key === "KeyA") leftPressed = false;
+    if (key === "ArrowRight" || key === "KeyD") rightPressed = false;
+    if (key === "ArrowUp" || key === "KeyW") upPressed = false;
+    if (key === "ArrowDown" || key === "KeyS") downPressed = false;
+    if (key === "KeyB" || key === "KeyK") BPressed = false;
 }
 
 function drawMap(level)
@@ -239,7 +325,7 @@ function drawLink()
 	else if(playPickUpItemAnimation)
 	{
 		animationCounter++;
-		if(animationCounter < 300)
+		if(animationCounter < 90)
 		{
 			ctx.drawImage(link1, 1, 150, 
 			16, 16, linkX, linkY, 16, 16);	
@@ -537,7 +623,7 @@ class Point {
 
 function collision2(x, y, map)
 {
-	
+	if (x < -16 || x > 256 || y < 48 || y > 240) return true;
 	blocks = [];
 	
 	for(let i = 0; i < map.length; i++)
@@ -645,129 +731,24 @@ function drawGameObjects()
 				gameObjects[i].x + 12, gameObjects[i].y + 6, 8, 8);
 			
 		}
-		if(gameObjects[i].isPickUpItem)
-		{
-			//0 - boomerang
-			//1 - bomb
-			//2 - bow and arrow
-			//3 - candle
-			//4 - flute
-			//5 - meat
-			//6 - potion(red or blue)
-			//7 - magic rod
-			//8 - raft
-			//9 - book of magic
-			//10 - ring
-			//11 - ladder
-			//12 - key magical
-			//13 - bracelet
-			//14 - wood sword
-			//15 - large shield
-			//16 - nonmagical key
-			switch(gameObjects[i].pickUpItemNum)
-			{
-				case 0:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 1:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 2:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 3:
-					ctx.drawImage(link1, 393, 195, 8, 16, 
-						gameObjects[i].x, gameObjects[i].y, 8, 16);
-					if(gameObjects[i].isSaleItem)
-					{
-						ctx.fillText(gameObjects[i].line1Full, gameObjects[i].x - 8, gameObjects[i].y + 32);
-					}
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					playPickUpItemAnimation = true;
-					lastPickUpItem = gameObjects[i].pickUpItemNum;
-					gameObjects.splice(i, 1);
-					break;
-				case 4:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 5:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;	
-				case 6:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 7:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 8:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 9:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 10:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 11:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 12:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 13:
-					gO = new GameObject();
-					gO.pickUpItemNum = gameObjects[i].pickUpItemNum;
-					inventoryItems[gameObjects[i].pickUpItemNum] = gO;
-					break;
-				case 14:
-					ctx.drawImage(hud, 555, 137, 8, 16, 
-						gameObjects[i].x, gameObjects[i].y, 8, 16);
-					break;
-				case 15:
-					ctx.drawImage(link1, 334, 197, 12, 12, 
-						gameObjects[i].x, gameObjects[i].y, 12, 12);
-					if(gameObjects[i].isSaleItem)
-					{
-						ctx.fillText(gameObjects[i].line1Full, gameObjects[i].x - 8, gameObjects[i].y + 32);
-					}
-					break;
-				case 16:
-					ctx.drawImage(link1, 364, 255, 8, 16, 
-						gameObjects[i].x, gameObjects[i].y, 8, 16);
-					if(gameObjects[i].isSaleItem)
-					{
-						ctx.fillText(gameObjects[i].line1Full, gameObjects[i].x - 8, gameObjects[i].y + 32);
-					}
-					
-					break;
-			}
-		}
+		if (gameObjects[i].isPickUpItem) {
+            // Rendering must never award or remove items. Collision performs pickup.
+            const item = gameObjects[i];
+            const id = item.pickUpItemNum;
+            if (id === 3) ctx.drawImage(link1, 393, 195, 8, 16, item.x, item.y, 8, 16);
+            else if (id === 14) ctx.drawImage(hud, 555, 137, 8, 16, item.x, item.y, 8, 16);
+            else if (id === 15) ctx.drawImage(link1, 334, 197, 12, 12, item.x, item.y, 12, 12);
+            else if (id === 16) ctx.drawImage(link1, 364, 255, 8, 16, item.x, item.y, 8, 16);
+            else {
+                ctx.fillStyle = "#e8c65a";
+                ctx.fillRect(item.x, item.y, Math.max(6, item.width || 8), Math.max(6, item.height || 8));
+            }
+            if (item.isSaleItem) {
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "9px monospace";
+                ctx.fillText(String(item.cost ?? ""), item.x - 6, item.y + 28);
+            }
+        }
 		if(gameObjects[i].isText)
 		{
 			gameObjects[i].counter+=1;
@@ -777,13 +758,13 @@ function drawGameObjects()
 				{
 					gameObjects[i].line1Current = gameObjects[i].line1Full.substring(0, 
 					gameObjects[i].line1Current.length + 1);
-					playSound("./sounds/LOZ_text_slow.wav");
+					playSound("./sounds/LOZ_Text_Slow.wav");
 				}
 				else if(gameObjects[i].line2Full.length != gameObjects[i].line2Current.length)
 				{
 					gameObjects[i].line2Current = gameObjects[i].line2Full.substring(0, 
 					gameObjects[i].line2Current.length + 1);
-					playSound("./sounds/LOZ_text_slow.wav");
+					playSound("./sounds/LOZ_Text_Slow.wav");
 				}
 			}
 			ctx.fillStyle = "white";
@@ -1212,7 +1193,7 @@ function drawGameObjects()
 				else if(gameObjects[i].counter == 240)
 				{
 					////new water projectile
-					go = new GameObject();
+					gO = new GameObject();
 					gO.x = gameObjects[i].x; 
 					gO.y = gameObjects[i].y; 
 					gO.width = 8; 
@@ -1236,14 +1217,16 @@ function drawGameObjects()
 					let count = 0;
 					let newCol = Math.floor(Math.random() * 16);
 					let newRow = Math.floor(Math.random() * 11) + 4;
-					while(count < 10 || gameMap[newRow][newCol] != 91)
+					while(count < 60 && gameMap[newRow][newCol] != 91)
 					{
 						count++;
 						newCol = Math.floor(Math.random() * 16);
 						newRow = Math.floor(Math.random() * 11) + 4;
 					}
-					gameObjects[i].x = newCol * 16;
-					gameObjects[i].y = newRow * 16;
+					if (gameMap[newRow][newCol] == 91) {
+						gameObjects[i].x = newCol * 16;
+						gameObjects[i].y = newRow * 16;
+					}
 					gameObjects[i].counter = 0;
 				}
 			}
@@ -1287,26 +1270,27 @@ function drawGameObjects()
 }
 
 
-function getNewCoordinates(currentRow, currentCol, index)
-{
-	let randRow = Math.floor(Math.random() * 11) + 4;
-	let randCol = Math.floor(Math.random() * 15);
-	while(gameMap[randRow][randCol] != 2)
-	{
-		randRow = Math.floor(Math.random() * 11) + 4;
-	    randCol = Math.floor(Math.random() * 15);
-	}
-
-	gameObjects[index].enemyPath = aStar(new Pos(currentRow, currentCol), 
-										new Pos(randRow, randCol), gameMap);
-
-	while(gameObjects[index].enemyPath.length == 0)
-	{
-		randRow = Math.floor(Math.random() * 10) + 4;
-		randCol = Math.floor(Math.random() * 15);
-		gameObjects[index].enemyPath = aStar(new Pos(currentRow, currentCol), 
-										new Pos(randRow, randCol), gameMap);
-	}	
+function getNewCoordinates(currentRow, currentCol, index) {
+    // Bounded search prevents freezing on isolated or fully blocked maps.
+    const possible = [];
+    for (let r = 4; r < gameMap.length; r++) {
+        for (let c = 0; c < gameMap[r].length; c++) {
+            if (gameMap[r][c] === 2) possible.push(new Pos(r, c));
+        }
+    }
+    if (!possible.length) {
+        gameObjects[index].enemyPath = [];
+        return;
+    }
+    for (let attempt = 0; attempt < Math.min(24, possible.length * 2); attempt++) {
+        const destination = possible[Math.floor(Math.random() * possible.length)];
+        const path = aStar(new Pos(currentRow, currentCol), destination, gameMap);
+        if (path.length > 1) {
+            gameObjects[index].enemyPath = path;
+            return;
+        }
+    }
+    gameObjects[index].enemyPath = [new Pos(currentRow, currentCol)];
 }
 
 class Pos {
@@ -1329,94 +1313,33 @@ class Node {
 
 ///adapted from:
 ///https://medium.com/@nicholas.w.swift/easy-a-star-pathfinding-7e6689c7f7b2
-function aStar(start, end, maze)
-{
-	start_Node = new Node(null, start);
-	end_Node = new Node(null, end);
-	let open_list = [];
-	let closed_list = [];
-	
-	open_list.push(start_Node);
-	
-	while(open_list.length > 0)
-	{
-		current_node = open_list[0];
-		current_index = 0;
-		 for(let i = 0; i < open_list.length; i++)
-		 {
-			if(open_list[i].f < current_node.f)
-			{
-				current_node = open_list[i];
-				current_index = i;
-			}
-		 }
-		open_list.splice(current_index, 1);
-		closed_list.push(current_node);
-		if(current_node.position.r == end_Node.position.r &&
-		current_node.position.c == end_Node.position.c)
-		{
-			let path = [];
-			let current = current_node;
-			while(current != null)
-			{
-				path.push(current.position);
-				current = current.parent;
-			}
-			////console.log("Start node: " + start_Node.position.r + "   " +  start_Node.position.c);
-			////console.log(path);
-			return path;
-		}
-		let children = [];
-		//let positions = [{0,-1}, {0, 1}, {1, 0}, {-1, 0}];
-		let positions = [new Pos(0,-1), new Pos(0,1), new Pos(1,0), new Pos(-1,0)];
-		for(let i = 0; i < positions.length; i++)
-		{
-			node_position = new Pos(current_node.position.r + positions[i].r, current_node.position.c + positions[i].c);
-			
-			if(node_position.r > (maze.length - 1) || node_position.r < 0 || node_position.c > (maze[0].length - 1) || node_position.c < 0)
-            {
-				////console.log("Breaking at i: " + i);
-				continue;
-			}
-			if(maze[node_position.r][node_position.c] != 2)
-			{
-				////console.log("our path contains an obstacle at: " + node_position.r + "    " + node_position.c);
-				////console.log("Breaking at i: " + i);
-				continue;
-			}
-			////console.log("adding node for : " + i);
-			let new_node = new Node(current_node, node_position);
-			
-			children.push(new_node);
-		}
-		
-		for(let i = 0; i < children.length; i++)
-		{
-			for(let j = 0; j < closed_list.length; j++)
-			{
-				if(children[i].position.r == closed_list[j].position.r &&
-					children[i].position.c == closed_list[j].position.c)
-                    continue;
-			}
-			
-			children[i].g = current_node.g + 1;
-            children[i].h = ((children[i].position.r - end_Node.position.r) * (children[i].position.r - end_Node.position.r)) + 
-			((children[i].position.c - end_Node.position.c)*(children[i].position.c - end_Node.position.c))
-            children[i].f = children[i].g + children[i].h;
-			
-			for(let j = 0; j < open_list.length; j++)
-			{
-				if(children[i].position.r == open_list[j].position.r &&
-					children[i].position.c == open_list[j].position.c &&
-					children[i].g > open_list[j].g)
-                    continue;
-			}
-			
-			open_list.push(children[i]);
-		}
-	}
+function aStar(start, end, maze) {
+    // Four-direction BFS: shortest walkable route, no duplicate open-set loops.
+    const valid = (r, c) => maze[r] && maze[r][c] === 2;
+    if (!valid(start.r, start.c) || !valid(end.r, end.c)) return [];
+    const visited = new Set([start.r + ":" + start.c]);
+    const queue = [{position: new Pos(start.r, start.c), parent: null}];
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+        const node = queue[cursor];
+        if (node.position.r === end.r && node.position.c === end.c) {
+            const path = [];
+            for (let current = node; current; current = current.parent) {
+                path.push(current.position);
+            }
+            return path;
+        }
+        for (const [dr, dc] of [[0,-1], [0,1], [-1,0], [1,0]]) {
+            const r = node.position.r + dr;
+            const c = node.position.c + dc;
+            const key = r + ":" + c;
+            if (!visited.has(key) && valid(r, c)) {
+                visited.add(key);
+                queue.push({position: new Pos(r, c), parent: node});
+            }
+        }
+    }
+    return [];
 }
-
 
 function gameObjectCollision(x, y, objects, isLink, isSword, isBomb, 
 							isFlame, isArrow, direction)
@@ -1432,8 +1355,9 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 				   y + 16 >= objects[i].y ) {
 						if(objects[i].isPortal)
 						{
-							gameMap = maps[objects[i].newMap].map;
-							gameObjects = maps[objects[i].newMap].gameobjects;
+							if (!maps[objects[i].newMap]) continue;
+                            gameMap = maps[objects[i].newMap].map;
+                            gameObjects = maps[objects[i].newMap].gameobjects;
 							lastMap = currentMap;
 							currentMap = objects[i].newMap;
 							
@@ -1451,6 +1375,7 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 								linkX = objects[i].newLinkX;
 								linkY = objects[i].newLinkY;
 							}
+							saveGame();
 							////console.log("Switching portals");
 							break;
 							
@@ -1478,181 +1403,32 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 							//14 - wood sword
 							//15 - large shield
 							//16 - nonmagical key
-							switch(objects[i].pickUpItemNum)
-							{
-								
-								case 0:
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;
-								case 1:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;
-								case 2:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;
-								case 3:
-									if(objects[i].isSaleItem && rupeeAmount >= objects[i].cost)
-									{
-										lastPickUpItem = 3;
-										animationCounter = 0;
-										gO = new GameObject();
-										gO.pickUpItemNum = objects.pickUpItemNum;
-										inventoryItems[objects.pickUpItemNum] = gO;
-										rupeeAmount -= objects.cost;
-										objects.splice(i,1);
-										playPickUpItemAnimation = true;
-										destroySaleItems(objects);
-									}
-									else if(!objects[i].isSaleItem)
-									{
-										lastPickUpItem = 3;
-										animationCounter = 0;
-										gO = new GameObject();
-										gO.pickUpItemNum = objects.pickUpItemNum;
-										inventoryItems[objects.pickUpItemNum] = gO;
-										objects.splice(i,1);
-										playPickUpItemAnimation = true;
-									}
-									break;
-								case 4:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;
-								case 5:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;	
-								case 6:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;
-								case 7:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;
-								case 8:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;
-								case 9:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;
-								case 10:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									break;
-								case 11:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;
-								case 12:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;
-								case 13:
-									gO = new GameObject();
-									gO.pickUpItemNum = objects[i].pickUpItemNum;
-									inventoryItems[objects[i].pickUpItemNum] = gO;
-									lastPickUpItem = objects[i].pickUpItemNum;
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									break;
-								case 14:
-									lastPickUpItem = 14;
-									swordEquipped = 1;
-									hasSword = true;
-									playSound("./sounds/item.mp3");
-									objects.splice(i,1);
-									animationCounter = 0;
-									playPickUpItemAnimation = true;
-									destroySaleItems(objects);
-									break;
-								case 15:
-									if(objects[i].isSaleItem && rupeeAmount >= objects[i].cost)
-									{
-										lastPickUpItem = 15;
-										rupeeAmount -= objects[i].cost;
-										objects.splice(i,1);
-										animationCounter = 0;
-										playPickUpItemAnimation = true;
-										destroySaleItems(objects);
-									}
-									break;
-								case 16:
-									if(objects[i].isSaleItem && rupeeAmount >= objects[i].cost)
-									{
-										lastPickUpItem = 16;
-										rupeeAmount -= objects[i].cost;
-										keyNum += 1;
-										objects.splice(i,1);
-										animationCounter = 0;
-										playPickUpItemAnimation = true;
-										destroySaleItems(objects);
-									}
-									break;
-									
-							}
-							
+							const item = objects[i];
+                            const itemId = item.pickUpItemNum;
+                            const price = item.isSaleItem ? Number(item.cost) || 0 : 0;
+                            if (!item.isSaleItem || rupeeAmount >= price) {
+                                rupeeAmount = Math.max(0, rupeeAmount - price);
+                                if (itemId === 14) {
+                                    hasSword = true;
+                                    swordEquipped = 1;
+                                    playSound("./sounds/Item.mp3");
+                                } else if (itemId === 16) {
+                                    keyNum += 1;
+                                } else if (itemId >= 0 && itemId < inventoryItems.length) {
+                                    const collected = new GameObject();
+                                    collected.pickUpItemNum = itemId;
+                                    inventoryItems[itemId] = collected;
+                                }
+                                lastPickUpItem = itemId;
+                                objects.splice(i, 1);
+                                animationCounter = 0;
+                                playPickUpItemAnimation = true;
+                                if (item.isSaleItem || itemId === 14) destroySaleItems(objects);
+                                saveGame();
+                                i--;
+                                continue;
+                            }
+                            
 							break;
 						}
 						if((objects[i].waterProjectile || objects[i].rockProjectile || objects[i].isEnemy) && !linkNeedsToBounce && !linkIsInvincible)
@@ -1666,11 +1442,11 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 							(lastButtonPressed == "left" &&  objects[i].xSpeed >0) ||
 							(lastButtonPressed == "right" &&  objects[i].xSpeed <0)))
 							{
-								playSound("./sounds/LOZ_shield.wav");
+								playSound("./sounds/LOZ_Shield.wav");
 								objects.splice(i,1);
 								return;
 							}
-							playSound("./sounds/LOZ_link_hurt.wav");
+							playSound("./sounds/LOZ_Link_Hurt.wav");
 							if(objects[i].rockProjectile)
 							{
 								objects.splice(i,1);
@@ -1680,14 +1456,15 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 							invincibleTime = 30;
 							if(currentLinkHearts <= 0)
 							{
-								//link has died
+								gameOver = true;
+								backgroundMusic.pause();
 							}
 						}
 						if(objects[i].isRupee)
 						{
 							rupeeAmount += 1;
 							objects.splice(i,1);
-							playSound("./sounds/LOZ_get_rupee.wav");
+							playSound("./sounds/LOZ_Get_Rupee.wav");
 						}
 					}
 			}
@@ -1710,11 +1487,11 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 											direction);
 									if(objects[i].health == 0)
 									{
-										playSound("./sounds/LOZ_enemy_die.wav");
+										playSound("./sounds/LOZ_Enemy_Die.wav");
 									}
 									else
 									{
-										playSound("./sounds/LOZ_enemy_hit.wav");
+										playSound("./sounds/LOZ_Enemy_Hit.wav");
 									}
 								}
 					}
@@ -1750,11 +1527,11 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 											direction);
 									if(objects[i].health == 0)
 									{
-										playSound("./sounds/LOZ_enemy_die.wav");
+										playSound("./sounds/LOZ_Enemy_Die.wav");
 									}
 									else
 									{
-										playSound("./sounds/LOZ_enemy_hit.wav");
+										playSound("./sounds/LOZ_Enemy_Hit.wav");
 									}
 								}
 					}
@@ -1776,11 +1553,11 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 											direction);
 									if(objects[i].health == 0)
 									{
-										playSound("./sounds/LOZ_enemy_die.wav");
+										playSound("./sounds/LOZ_Enemy_Die.wav");
 									}
 									else
 									{
-										playSound("./sounds/LOZ_enemy_hit.wav");
+										playSound("./sounds/LOZ_Enemy_Hit.wav");
 									}
 								}
 					}
@@ -1802,11 +1579,11 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 											direction);
 									if(objects[i].health == 0)
 									{
-										playSound("./sounds/LOZ_enemy_die.wav");
+										playSound("./sounds/LOZ_Enemy_Die.wav");
 									}
 									else
 									{
-										playSound("./sounds/LOZ_enemy_hit.wav");
+										playSound("./sounds/LOZ_Enemy_Hit.wav");
 									}
 								}
 					}
@@ -1828,11 +1605,11 @@ function gameObjectCollision(x, y, objects, isLink, isSword, isBomb,
 											direction);
 									if(objects[i].health == 0)
 									{
-										playSound("./sounds/LOZ_enemy_die.wav");
+										playSound("./sounds/LOZ_Enemy_Die.wav");
 									}
 									else
 									{
-										playSound("./sounds/LOZ_enemy_hit.wav");
+										playSound("./sounds/LOZ_Enemy_Hit.wav");
 									}
 								}
 					}
@@ -1859,7 +1636,7 @@ function getBounceLoc(gObject, ignoresObjects, direction)
 	let currCol = Math.floor(gObject.x/16);
 	if(direction == "up")
 	{
-		if(gameMap[currRow-1][currCol] == 2)
+		if(gameMap[currRow-1]?.[currCol] == 2)
 		{
 			gObject.bounceY = gObject.y - 16 ;
 			gObject.bounceX = gObject.x;
@@ -1872,7 +1649,7 @@ function getBounceLoc(gObject, ignoresObjects, direction)
 	}
 	if(direction == "down")
 	{
-		if(gameMap[currRow+1][currCol] == 2)
+		if(gameMap[currRow+1]?.[currCol] == 2)
 		{
 			gObject.bounceY = gObject.y + 16 ;
 			gObject.bounceX = gObject.x;
@@ -1885,7 +1662,7 @@ function getBounceLoc(gObject, ignoresObjects, direction)
 	}
 	if(direction == "left")
 	{
-		if(gameMap[currRow][currCol-1] == 2)
+		if(gameMap[currRow]?.[currCol-1] == 2)
 		{
 			gObject.bounceX = gObject.x - 16 ;
 			gObject.bounceY = gObject.y;
@@ -1898,7 +1675,7 @@ function getBounceLoc(gObject, ignoresObjects, direction)
 	}
 	if(direction == "right")
 	{
-		if(gameMap[currRow][currCol+1] == 2)
+		if(gameMap[currRow]?.[currCol+1] == 2)
 		{
 			gObject.bounceX = gObject.x + 16 ;
 			gObject.bounceY = gObject.y;
@@ -2113,11 +1890,28 @@ function drawHUD(offset)
 	ctx.fillRect(16 + (mapCol * 4), 8 + (mapRow * 6), 4, 6);
 }
 
-function drawGameStart()
-{
-	ctx.fillStyle = "rgb(255,255,255)";
-	ctx.font = "20px Arial";
-	ctx.fillText("Push enter to start", 40, 120);
+function drawGameStart() {
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.font = "bold 17px monospace";
+    ctx.fillText("ZELDA JS", 128, 101);
+    ctx.font = "11px monospace";
+    ctx.fillText("Entree / START : jouer", 128, 128);
+    ctx.fillText("N : nouvelle partie", 128, 148);
+    ctx.fillText("F6 sauvegarder  F9 charger", 128, 168);
+    ctx.textAlign = "left";
+}
+
+function drawGameOver() {
+    ctx.fillStyle = "#150909";
+    ctx.fillRect(0, 56, 256, 184);
+    ctx.fillStyle = "#ffe4a8";
+    ctx.textAlign = "center";
+    ctx.font = "bold 23px monospace";
+    ctx.fillText("GAME OVER", 128, 119);
+    ctx.font = "11px monospace";
+    ctx.fillText("Entree : recommencer", 128, 153);
+    ctx.textAlign = "left";
 }
 
 function linkCollision(x, y, objects)
@@ -2150,6 +1944,8 @@ function alreadyContainsPortal(x, y)
 
 function addMapGameObjects(levelMap, objectArray)
 {
+    // Cave portals are authored in mapsFileEdited.js; only overworld gets auto exits.
+    if (currentMap < 0 || currentMap >= 128) return;
 	for(let i = 4; i < levelMap.length; i++)
 	{
 		for(let j = 0; j < levelMap[0].length; j++)
@@ -2158,7 +1954,7 @@ function addMapGameObjects(levelMap, objectArray)
 			93,94,95,111,112,113,81,82,86,99,100,101,117,118,119,87,88,89,105,
 			106,107,123,124,125,126,127,128,129,131,132,133,134,135,137,138,139,
 			140,141,143];
-			if(i == 4)
+			if(i == 4 && currentMap >= 16)
 			{
 				if(linkCanWalkSpaces.includes(levelMap[i][j]))
 				{
@@ -2178,7 +1974,7 @@ function addMapGameObjects(levelMap, objectArray)
 					}
 				}
 			}
-			else if(i == 14)
+			else if(i == 14 && currentMap < 112)
 			{
 				if(linkCanWalkSpaces.includes(levelMap[i][j]))
 				{
@@ -2198,7 +1994,7 @@ function addMapGameObjects(levelMap, objectArray)
 					}
 				}
 			}
-			else if(j == 0)
+			else if(j == 0 && currentMap % 16 != 0)
 			{
 				if(linkCanWalkSpaces.includes(levelMap[i][j]))
 				{
@@ -2218,7 +2014,7 @@ function addMapGameObjects(levelMap, objectArray)
 					}
 				}
 			}
-			else if(j == 15)
+			else if(j == 15 && currentMap % 16 != 15)
 			{
 				if(linkCanWalkSpaces.includes(levelMap[i][j]))
 				{
@@ -2306,14 +2102,15 @@ function draw () {
    setTimeout(function() {
    requestAnimationFrame(draw);
    ctx.fillStyle = "rgb(0,0,0)";
-   ctx.fillRect(0,0,800,600);
+   ctx.fillRect(0,0,256,240);
    ///all code goes here
-    if(!hasGameStarted)
-	{
-		drawGameStart();
-	}
-	else
-	{
+    if (gameOver) {
+        drawGameOver();
+        return;
+    }
+    if (!hasGameStarted) {
+        drawGameStart();
+    } else {
 		if(needInventoryScreen)
 		{	
 			if(!returnToGame)
@@ -2348,6 +2145,12 @@ function draw () {
 			drawGameObjects();
 			drawHUD(inventoryOffset);
 			gameObjectCollision(linkX, linkY, gameObjects, true, false, false, false, false);
+            if (saveNotice > 0) {
+                saveNotice--;
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "9px monospace";
+                ctx.fillText("Sauvegarde OK", 174, 225);
+            }
 		}
 	}
    },1000/fps);

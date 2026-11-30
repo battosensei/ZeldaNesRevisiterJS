@@ -8,6 +8,7 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const mainSource = fs.readFileSync(path.join(root, "main.js"), "utf8");
 const mapsSource = fs.readFileSync(path.join(root, "mapsFileEdited.js"), "utf8");
+const dungeonsSource = fs.readFileSync(path.join(root, "dungeons.js"), "utf8");
 
 function boot() {
   const callbacks = [];
@@ -42,6 +43,7 @@ function boot() {
       removeItem(key) {storage.delete(key);} }
   });
   vm.runInContext(mapsSource, context, {filename: "mapsFileEdited.js", timeout: 2500});
+  vm.runInContext(dungeonsSource, context, {filename: "dungeons.js", timeout: 2500});
   vm.runInContext(mainSource, context, {filename: "main.js", timeout: 2500});
   return { context, callbacks, storage, run(expression) {
     return vm.runInContext(expression, context, {timeout: 2500});
@@ -55,7 +57,7 @@ function boot() {
 test("all declared map screens are rectangular and game starts at a valid map", () => {
   const game = boot();
   const info = game.run("({count: maps.length, valid: maps.every(bundle => bundle && bundle.map.length === 15 && bundle.map.every(row => row.length === 16)), start: currentMap})");
-  assert.equal(info.count, 130);
+  assert.equal(info.count, 184);
   assert.equal(info.valid, true);
   assert.equal(info.start, 119);
 });
@@ -139,21 +141,76 @@ test("automatic overworld exits do not wrap between map rows", () => {
 });
 
 
-test("eight Triforce fragments are obtainable and end the mini-adventure", () => {
-  const game = boot();
-  const locations = game.run("questScreens.map(([id,row,col]) => ({id,row,col}))");
-  assert.equal(locations.length, 8);
-  assert.equal(new Set(locations.map(location => location.id)).size, 8);
-  game.run("hasGameStarted=true;hasSword=true");
-  for (const location of locations) {
-    game.run(`currentMap=${location.id};gameMap=maps[currentMap].map;gameObjects=maps[currentMap].gameobjects;
-      var fragment = gameObjects.find(o=>o.isTriforceFragment);
-      if (!fragment) throw new Error('Fragment missing');
-      gameObjectCollision(fragment.x,fragment.y,gameObjects,true,false,false,false,false)`);
-  }
-  assert.equal(game.run("fragmentCount"), 8);
-  assert.equal(game.run("gameWon"), true);
-  game.frame();
+
+test("nine dungeon arcs provide rooms, doors, bosses and treasure", () => {
+  const g=boot();
+  assert.equal(g.run("DungeonSystem.dungeons.length"),9);
+  assert.equal(g.run("DungeonSystem.dungeons.every(d=>d.rooms.length===6)"),true);
+  assert.equal(g.run("DungeonSystem.dungeons.every(d=>maps[d.rooms[5]].gameobjects.some(o=>o.isDungeonBoss))"),true);
+  assert.equal(g.run("DungeonSystem.dungeons.every(d=>maps[d.rooms[2]].gameobjects.some(o=>o.isDungeonKey))"),true);
+  assert.equal(g.run("DungeonSystem.dungeons.every(d=>maps[d.rooms[4]].gameobjects.some(o=>o.isDungeonSwitch))"),true);
+  assert.equal(g.run("maps.slice(0,130).some(m=>m.gameobjects.some(o=>o.isTriforceFragment))"),false);
+});
+
+test("a key, enemies and a switch gate the dungeon route", () => {
+ const g=boot();
+ g.run("hasGameStarted=true;hasSword=true");
+ for(let k=0;k<9;k++){
+   const result=g.run("(()=>{const d=DungeonSystem.dungeons["+k+"];const a=maps[d.rooms[1]].gameobjects;const p=a.find(o=>o.dungeonNeedsClear);"+
+     "const blocked=!DungeonSystem.tryPortal(p,a,0,0,true).ok;"+
+     "a.filter(o=>o.isEnemy).forEach(o=>o.health=0);"+
+     "const cleared=DungeonSystem.tryPortal(p,a,0,0,true).ok;"+
+     "const c=maps[d.rooms[3]].gameobjects;const gate=c.find(o=>o.dungeonLocked);"+
+     "const locked=!DungeonSystem.tryPortal(gate,c,0,0,true).ok;"+
+     "const key=DungeonSystem.pickup(maps[d.rooms[2]].gameobjects.find(o=>o.isDungeonKey),maps[d.rooms[2]].gameobjects);"+
+     "const unlocked=DungeonSystem.tryPortal(gate,c,key.key,0,true).ok;"+
+     "const e=maps[d.rooms[4]].gameobjects;const sw=e.find(o=>o.dungeonNeedsSwitch);"+
+     "const switchLocked=!DungeonSystem.tryPortal(sw,e,0,0,true).ok;"+
+     "DungeonSystem.pickup(e.find(o=>o.isDungeonSwitch),e);"+
+     "const switchOpen=DungeonSystem.tryPortal(sw,e,0,0,true).ok;"+
+     "return {blocked,cleared,locked,unlocked,switchLocked,switchOpen}})()");
+   assert.ok(Object.values(result).every(Boolean),"dungeon "+(k+1));
+ }
+});
+
+test("eight Triforce rewards require defeating bosses; ninth is Ganon", () => {
+ const g=boot();
+ g.run("hasGameStarted=true;hasSword=true");
+ for(let k=0;k<8;k++){
+   g.run("(()=>{const d=DungeonSystem.dungeons["+k+"];"+
+     "currentMap=d.rooms[5];gameMap=maps[currentMap].map;gameObjects=maps[currentMap].gameobjects;"+
+     "const b=gameObjects.find(o=>o.isDungeonBoss);gameObjects.splice(gameObjects.indexOf(b),1);"+
+     "DungeonSystem.update(currentMap,gameObjects);"+
+     "const f=gameObjects.find(o=>o.isTriforceFragment);"+
+     "if(!f)throw Error('Missing reward');"+
+     "gameObjectCollision(f.x,f.y,gameObjects,true,false,false,false,false)})()");
+ }
+ assert.equal(g.run("fragmentCount"),8);
+ assert.equal(g.run("gameWon"),false);
+ assert.equal(g.run("DungeonSystem.tryPortal(DungeonSystem.dungeons[8].entrance,maps[105].gameobjects,keyNum,fragmentCount,true).ok"),true);
+ g.run("(()=>{const d=DungeonSystem.dungeons[8];"+
+     "currentMap=d.rooms[5];gameMap=maps[currentMap].map;gameObjects=maps[currentMap].gameobjects;"+
+     "const b=gameObjects.find(o=>o.isDungeonBoss);gameObjects.splice(gameObjects.indexOf(b),1);"+
+     "DungeonSystem.update(currentMap,gameObjects);"+
+     "const relic=gameObjects.find(o=>o.isDungeonRelic);"+
+     "if(!relic)throw Error('Missing relic');"+
+     "gameObjectCollision(relic.x,relic.y,gameObjects,true,false,false,false)})()");
+ assert.equal(g.run("gameWon"),true);
+ g.frame();
+});
+
+test("dungeon state survives saving and loading", () => {
+ const g=boot();
+ g.run("hasGameStarted=true;hasSword=true;"+
+     "var d=DungeonSystem.dungeons[1];currentMap=d.rooms[2];"+
+     "gameMap=maps[currentMap].map;gameObjects=maps[currentMap].gameobjects;"+
+     "var k=gameObjects.find(o=>o.isDungeonKey);"+
+     "gameObjectCollision(k.x,k.y,gameObjects,true,false,false,false,false);"+
+     "saveGame()");
+ assert.equal(g.run("DungeonSystem.state(1).keyCollected"),true);
+ g.run("DungeonSystem.reset();loadGame()");
+ assert.equal(g.run("DungeonSystem.state(1).keyCollected"),true);
+ assert.equal(g.run("gameObjects.some(o=>o.isDungeonKey)"),false);
 });
 
 test("gamepad standard mapping dispatches press and release events", () => {
